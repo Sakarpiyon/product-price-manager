@@ -1,0 +1,3 @@
+<?php defined( 'ABSPATH' ) || exit; ?>
+<div class="wrap ppm-wrap"><h1>Kaynak Şablonları</h1><p>Kaynak profilleri salt okunurdur. Üreticiye özgü düzenler birbirinden bağımsız adaptör yapılandırmaları olarak kayıtlıdır.</p><table class="widefat striped"><thead><tr><th>Üretici</th><th>Profil</th><th>Dosya türleri</th><th>Kimlik</th></tr></thead><tbody><?php foreach ( $profiles as $profile ) : ?><tr><td><?php echo esc_html( $profile->manufacturer() ); ?></td><td><?php echo esc_html( $profile->label() ); ?></td><td><?php echo esc_html( strtoupper( implode( ', ', $profile->file_types() ) ) ); ?></td><td><code><?php echo esc_html( $profile->id() ); ?></code></td></tr><?php endforeach; ?></tbody></table></div>
+

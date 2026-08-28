@@ -1,0 +1,9 @@
+.env
+.idea/
+.vscode/
+node_modules/
+vendor/
+*.log
+*.zip
+tests/output/
+

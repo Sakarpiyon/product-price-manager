@@ -1,0 +1,34 @@
+<?php
+
+require_once __DIR__ . '/bootstrap.php';
+
+use ProductPriceManager\Import\ValueNormalizer;
+use ProductPriceManager\SourceProfiles\Registry;
+
+$failures = array();
+$assert = static function ( bool $condition, string $message ) use ( &$failures ): void {
+    if ( ! $condition ) { $failures[] = $message; }
+};
+
+$assert( 'ABC-01' === ValueNormalizer::sku( '  ABC-01  ' ), 'SKU yalnızca çevre boşluğunu kırpmadı.' );
+$assert( 'abc-01' === ValueNormalizer::sku( 'abc-01' ), 'SKU anlamlı harf biçimini değiştirdi.' );
+$assert( 0.0 === ValueNormalizer::price( '0' ), 'Sıfır fiyat geçerli kabul edilmedi.' );
+$assert( null === ValueNormalizer::price( '-1' ), 'Negatif fiyat reddedilmedi.' );
+$assert( null === ValueNormalizer::price( 'bedelsiz' ), 'Geçersiz fiyat sessizce sayıya çevrildi.' );
+$assert( 'EUR' === ValueNormalizer::currency( 'eur' ), 'EUR normalize edilmedi.' );
+$assert( null === ValueNormalizer::currency( 'GBP' ), 'Desteklenmeyen para birimi reddedilmedi.' );
+
+$registry = new Registry();
+$ids = array_map( static fn( $profile ) => $profile->id(), $registry->all() );
+foreach ( array( 'schneider-low-voltage-xlsx', 'schneider-industrial-xlsx', 'schneider-main-xlsx', 'emas-xlsx', 'entes-xlsx', 'siemens-xlsx' ) as $id ) {
+    $assert( in_array( $id, $ids, true ), "Kaynak profili kayıtlı değil: {$id}" );
+}
+$assert( count( $ids ) === count( array_unique( $ids ) ), 'Kaynak profili kimlikleri benzersiz değil.' );
+
+if ( $failures ) {
+    fwrite( STDERR, implode( PHP_EOL, $failures ) . PHP_EOL );
+    exit( 1 );
+}
+
+echo 'Tüm çekirdek testleri başarılı.' . PHP_EOL;
+

@@ -1,0 +1,21 @@
+=== Product Price Manager ===
+Contributors: product-price-manager
+Requires at least: 6.5
+Requires PHP: 8.1
+Requires Plugins: woocommerce
+Stable tag: 0.1.0
+License: GPLv2 or later
+
+Üretici fiyat listelerini mevcut WooCommerce ürünleriyle kesin SKU üzerinden karşılaştırır ve yalnızca açık yönetici onayıyla fiyat günceller.
+
+== Description ==
+
+Product Price Manager, fiyat listelerini yerel tarayıcıda ayrıştırır; dosyaları harici servislere göndermez. Yalnızca seçilen basit ürünlerin normal ve indirimli fiyatlarını WooCommerce CRUD API üzerinden günceller.
+
+== Installation ==
+
+1. Eklenti klasörünü wp-content/plugins dizinine yükleyin.
+2. WooCommerce'in etkin olduğundan emin olun.
+3. Product Price Manager'ı etkinleştirin.
+4. Fiyat Yöneticisi menüsünü açın.
+
