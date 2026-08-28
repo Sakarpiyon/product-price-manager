@@ -64,7 +64,20 @@ final class SessionService {
         }
         $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_rows WHERE session_id=%d ORDER BY id ASC", $session_id ), ARRAY_A );
         foreach ( $rows as &$row ) {
-            $row['image'] = $row['product_id'] ? ( wp_get_attachment_image_url( get_post_thumbnail_id( (int) $row['product_id'] ), 'thumbnail' ) ?: wc_placeholder_img_src( 'thumbnail' ) ) : '';
+            $row['image'] = $row['product_id'] ? ( wp_get_attachment_image_url( get_post_thumbnail_id( (int) $row['product_id'] ), 'woocommerce_thumbnail' ) ?: wc_placeholder_img_src( 'woocommerce_thumbnail' ) ) : '';
+            $row['preview'] = null;
+            if ( $row['product_id'] ) {
+                $product = wc_get_product( (int) $row['product_id'] );
+                if ( $product ) {
+                    $row['preview'] = array(
+                        'url'               => get_permalink( $product->get_id() ),
+                        'image'             => wp_get_attachment_image_url( $product->get_image_id(), 'woocommerce_single' ) ?: wc_placeholder_img_src( 'woocommerce_single' ),
+                        'short_description' => trim( wp_strip_all_tags( html_entity_decode( $product->get_short_description(), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ),
+                        'stock_status'      => $product->is_in_stock() ? 'Stokta' : 'Stokta yok',
+                        'price_html'        => trim( wp_strip_all_tags( html_entity_decode( $product->get_price_html(), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ),
+                    );
+                }
+            }
         }
         $session['exchange_rates'] = json_decode( $session['exchange_rates'] ?: '{}', true );
         $session['rows'] = $rows;

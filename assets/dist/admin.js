@@ -3,6 +3,11 @@
 
     const config = window.ppmConfig || {};
     const profileMap = new Map((config.profiles || []).map((profile) => [profile.id, profile]));
+    const statusLabels = {
+        matched: 'Eşleşti', unmatched: 'Eşleşmedi', invalid: 'Geçersiz', duplicate: 'Yinelenen SKU',
+        review: 'İnceleme Gerekli', unsupported: 'Desteklenmiyor', changed: 'Değişti', unchanged: 'Değişmedi',
+    };
+    let previewTimer;
 
     function notice(message, type = 'info') {
         const host = document.getElementById('ppm-notices');
@@ -155,18 +160,40 @@
 
     function renderComparison(host, session) {
         const rows = session.rows || [];
-        host.innerHTML = `<div class="ppm-toolbar"><strong>${escapeHtml(session.manufacturer)}</strong> · ${escapeHtml(session.source_filename)} · ${rows.length.toLocaleString('tr-TR')} satır <label>Filtre <select id="ppm-filter"><option value="all">Tümü</option><option value="matched">Eşleşen</option><option value="unmatched">Eşleşmeyen</option><option value="invalid">Geçersiz</option><option value="review">İnceleme gerekli</option></select></label><button type="button" class="button" id="ppm-select-eligible">Uygunların Tümünü Seç</button><button type="button" class="button button-primary" id="ppm-open-confirm">Seçilenleri Uygula</button></div><div class="ppm-table-scroll"><table class="widefat striped ppm-grid"><thead><tr><th>Seç</th><th>Görsel</th><th>SKU</th><th>Ürün</th><th>Marka</th><th>Mevcut Normal</th><th>Mevcut İndirimli</th><th>Kaynak Fiyat</th><th>Kur</th><th>Önerilen Normal</th><th>Önerilen İndirimli</th><th>Son Güncelleme</th><th>Durum</th></tr></thead><tbody>${rows.map(rowHtml).join('')}</tbody></table></div><div id="ppm-save-state" aria-live="polite"></div>`;
+        host.innerHTML = `<div class="ppm-toolbar"><strong>${escapeHtml(session.manufacturer)}</strong> · ${escapeHtml(session.source_filename)} · ${rows.length.toLocaleString('tr-TR')} satır <label>Filtre <select id="ppm-filter"><option value="all">Tümü</option><option value="matched">Eşleşti</option><option value="unmatched">Eşleşmedi</option><option value="invalid">Geçersiz</option><option value="review">İnceleme Gerekli</option></select></label><button type="button" class="button" id="ppm-select-eligible">Uygunların Tümünü Seç</button><button type="button" class="button button-primary" id="ppm-open-confirm">Seçilenleri Uygula</button></div><div class="ppm-table-scroll"><table class="widefat striped ppm-grid"><thead><tr><th>Seç</th><th>Görsel</th><th>SKU</th><th>Ürün</th><th>Marka</th><th>Mevcut Normal</th><th>Mevcut İndirimli</th><th>Kaynak Fiyat</th><th>Kur</th><th>Önerilen Normal</th><th>Önerilen İndirimli</th><th>Son Güncelleme</th><th>Durum</th></tr></thead><tbody>${rows.map(rowHtml).join('')}</tbody></table></div><div id="ppm-save-state" aria-live="polite"></div>`;
         const filter = host.querySelector('#ppm-filter'); filter.addEventListener('change', () => host.querySelectorAll('tbody tr').forEach((row) => { row.hidden = filter.value !== 'all' && row.dataset.status !== filter.value; }));
         host.querySelector('#ppm-select-eligible').addEventListener('click', () => host.querySelectorAll('.ppm-select:not(:disabled)').forEach((box) => { box.checked = true; saveRow(box.closest('tr')); }));
         host.querySelectorAll('.ppm-sale').forEach((input) => { input.addEventListener('blur', () => saveRow(input.closest('tr'))); input.addEventListener('keydown', gridKeys); });
         host.querySelectorAll('.ppm-select').forEach((input) => input.addEventListener('change', () => saveRow(input.closest('tr'))));
+        host.querySelectorAll('.ppm-sku-preview').forEach((trigger) => {
+            trigger.addEventListener('mouseenter', () => showProductPreview(trigger));
+            trigger.addEventListener('focus', () => showProductPreview(trigger));
+            trigger.addEventListener('mouseleave', schedulePreviewClose);
+            trigger.addEventListener('blur', schedulePreviewClose);
+        });
         host.querySelector('#ppm-open-confirm').addEventListener('click', openModal);
     }
 
     function rowHtml(row) {
         const eligible = Number(row.eligible) === 1;
-        return `<tr data-id="${Number(row.id)}" data-status="${escapeHtml(row.status)}"><td><input class="ppm-select" type="checkbox" ${Number(row.selected) ? 'checked' : ''} ${eligible ? '' : 'disabled'} aria-label="${escapeHtml(row.sku)} satırını seç"></td><td>${row.image ? `<img class="ppm-thumb" src="${escapeHtml(row.image)}" alt="">` : ''}</td><td><code>${escapeHtml(row.sku)}</code></td><td>${escapeHtml(row.product_name || row.source_name)}</td><td>${escapeHtml(row.product_brand)}</td><td class="num">${money(row.current_regular)}</td><td class="num">${money(row.current_sale)}</td><td class="num">${money(row.source_price)} ${escapeHtml(row.currency)}</td><td class="num">${escapeHtml(row.currency === 'TRY' ? '1' : '')}</td><td class="num">${row.proposed_regular === null ? '—' : money(row.proposed_regular)}</td><td><input class="ppm-sale small-text" type="number" min="0" step="0.01" value="${escapeHtml(row.proposed_sale || 0)}" ${eligible ? '' : 'disabled'}></td><td>${escapeHtml(row.last_updated_at || '—')}</td><td><span class="ppm-badge ppm-badge--${escapeHtml(row.status)}">${escapeHtml(row.status)}</span>${row.validation_message ? `<div class="ppm-validation">${escapeHtml(row.validation_message)}</div>` : ''}</td></tr>`;
+        const preview = row.preview ? escapeHtml(JSON.stringify({ ...row.preview, sku: row.sku, name: row.product_name, brand: row.product_brand })) : '';
+        const sku = row.preview ? `<button type="button" class="ppm-sku-preview" data-preview="${preview}" aria-label="${escapeHtml(row.sku)} ürününü ön izle"><code>${escapeHtml(row.sku)}</code></button>` : `<code>${escapeHtml(row.sku)}</code>`;
+        return `<tr data-id="${Number(row.id)}" data-status="${escapeHtml(row.status)}"><td><input class="ppm-select" type="checkbox" ${Number(row.selected) ? 'checked' : ''} ${eligible ? '' : 'disabled'} aria-label="${escapeHtml(row.sku)} satırını seç"></td><td>${row.image ? `<img class="ppm-thumb" src="${escapeHtml(row.image)}" alt="">` : ''}</td><td>${sku}</td><td><div class="ppm-product-name">${escapeHtml(row.product_name || row.source_name)}</div></td><td>${escapeHtml(row.product_brand)}</td><td class="num">${money(row.current_regular)}</td><td class="num">${money(row.current_sale)}</td><td class="num">${money(row.source_price)} ${escapeHtml(row.currency)}</td><td class="num">${escapeHtml(row.currency === 'TRY' ? '1' : '')}</td><td class="num">${row.proposed_regular === null ? '—' : money(row.proposed_regular)}</td><td class="ppm-sale-cell"><input class="ppm-sale" type="number" min="0" step="0.01" value="${escapeHtml(row.proposed_sale || 0)}" ${eligible ? '' : 'disabled'} aria-label="${escapeHtml(row.sku)} önerilen indirimli fiyat"></td><td>${escapeHtml(row.last_updated_at || '—')}</td><td><span class="ppm-badge ppm-badge--${escapeHtml(row.status)}">${escapeHtml(statusLabels[row.status] || row.status)}</span>${row.validation_message ? `<div class="ppm-validation">${escapeHtml(row.validation_message)}</div>` : ''}</td></tr>`;
     }
+
+    function showProductPreview(trigger) {
+        clearTimeout(previewTimer);
+        const panel = document.getElementById('ppm-product-preview');
+        let product; try { product = JSON.parse(trigger.dataset.preview); } catch (_) { return; }
+        panel.innerHTML = `<button type="button" class="ppm-preview-close" aria-label="Ön izlemeyi kapat">×</button>${product.image ? `<img class="ppm-preview-image" src="${escapeHtml(product.image)}" alt="">` : ''}<div class="ppm-preview-content"><div class="ppm-preview-brand">${escapeHtml(product.brand || '')}</div><h2>${escapeHtml(product.name || '')}</h2><p><code>${escapeHtml(product.sku)}</code></p><div class="ppm-preview-price">${escapeHtml(product.price_html || 'Fiyat belirtilmemiş')}</div><div class="ppm-preview-stock">${escapeHtml(product.stock_status || '')}</div>${product.short_description ? `<p class="ppm-preview-description">${escapeHtml(product.short_description)}</p>` : ''}${product.url ? `<a class="button button-primary" href="${escapeHtml(product.url)}" target="_blank" rel="noopener">Ürün Sayfasını Aç</a>` : ''}</div>`;
+        panel.hidden = false;
+        panel.onmouseenter = () => clearTimeout(previewTimer);
+        panel.onmouseleave = schedulePreviewClose;
+        panel.querySelector('.ppm-preview-close').onclick = hideProductPreview;
+    }
+
+    function schedulePreviewClose() { clearTimeout(previewTimer); previewTimer = setTimeout(hideProductPreview, 350); }
+    function hideProductPreview() { const panel = document.getElementById('ppm-product-preview'); if (panel) panel.hidden = true; }
 
     async function saveRow(row) {
         const state = document.getElementById('ppm-save-state'); state.textContent = 'Kaydediliyor…';
@@ -192,4 +219,3 @@
 
     initUpload(); initComparison();
 })();
-
