@@ -2,8 +2,7 @@
 .idea/
 .vscode/
 node_modules/
-vendor/
+/vendor/
 *.log
 *.zip
 tests/output/
-
