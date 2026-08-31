@@ -1,0 +1,14 @@
+.ppm-filter-tags { border:0; display:flex; flex-wrap:wrap; gap:8px; padding:0; margin:0; }
+.ppm-filter-tags legend { font-weight:600; margin-bottom:6px; }
+.ppm-toolbar .ppm-filter-tags label { margin:0; padding:6px 10px; border:1px solid #c3c4c7; border-radius:16px; background:#f6f7f7; }
+.ppm-filter-tags label:has(input:checked) { background:#e5f2ff; border-color:#2271b1; }
+.ppm-filter-tags input { margin:0 4px 0 0; }
+.ppm-session-actions { margin:16px 0; }
+.ppm-session-actions .button { margin-right:8px; }
+.ppm-grid tr[hidden] { display:none; }
+.ppm-badge--live_unmatched { background:#fcf0c5; color:#704d00; }
+#ppm-busy { z-index:100001; }
+#ppm-busy[hidden] { display:none; }
+#ppm-busy .spinner { float:none; display:block; margin:0 auto 18px; }
+#ppm-busy .ppm-modal__panel { text-align:center; }
+#ppm-busy p { font-size:16px; font-weight:600; }

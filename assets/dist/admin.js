@@ -5,9 +5,26 @@
     const profileMap = new Map((config.profiles || []).map((profile) => [profile.id, profile]));
     const statusLabels = {
         matched: 'Eşleşti', unmatched: 'Eşleşmedi', invalid: 'Geçersiz', duplicate: 'Yinelenen SKU',
-        review: 'İnceleme Gerekli', unsupported: 'Desteklenmiyor', changed: 'Değişti', unchanged: 'Değişmedi',
+        review: 'İnceleme Gerekli', unsupported: 'Desteklenmiyor', changed: 'Değişti', unchanged: 'Değişmedi', live_unmatched: 'Dosyada Yok',
     };
     let previewTimer;
+    let readOnly = false;
+    const saves = new Map();
+    const saveTimers = new Map();
+    const failedRows = new Set();
+
+    function busy(message) {
+        let overlay = document.getElementById('ppm-busy');
+        if (!overlay) {
+            overlay = document.createElement('div'); overlay.id = 'ppm-busy'; overlay.className = 'ppm-modal';
+            overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
+            overlay.setAttribute('aria-label', 'İşlem devam ediyor');
+            overlay.innerHTML = '<div class="ppm-modal__panel" role="status"><span class="spinner is-active"></span><p></p><small>Lütfen işlem tamamlanana kadar bekleyin.</small></div>';
+            document.body.appendChild(overlay);
+        }
+        overlay.hidden = !message;
+        overlay.querySelector('p').textContent = message || '';
+    }
 
     function notice(message, type = 'info') {
         const host = document.getElementById('ppm-notices');
@@ -138,14 +155,17 @@
             const profile = profileMap.get(document.getElementById('ppm-profile').value); const file = document.getElementById('ppm-file').files[0];
             if (!profile || !file) { notice('Kaynak profili ve fiyat listesi seçilmelidir.', 'error'); return; }
             button.disabled = true; status.textContent = 'Dosya yerel olarak ayrıştırılıyor…';
+            busy(status.textContent);
             try {
+                await new Promise(resolve => setTimeout(resolve, 60));
                 const rows = await readFile(file, profile); if (!rows.length) throw new Error('Dosyada işlenebilir ürün satırı bulunamadı.');
                 status.textContent = `${rows.length.toLocaleString('tr-TR')} satır doğrulanıyor ve katalogla eşleştiriliyor…`;
+                busy(status.textContent);
                 const rates = {}; const eur = document.getElementById('ppm-eur').value; const usd = document.getElementById('ppm-usd').value;
                 if (eur) rates.EUR = Number(eur); if (usd) rates.USD = Number(usd);
                 const session = await api('sessions', { method: 'POST', body: JSON.stringify({ profile_id: profile.id, filename: file.name, file_hash: await sha256(file), source_date: document.getElementById('ppm-source-date').value, exchange_rates: rates, rows }) });
                 window.location.assign(`${config.comparisonUrl}&session_id=${session.id}`);
-            } catch (error) { notice(error.message, 'error'); status.textContent = ''; button.disabled = false; }
+            } catch (error) { busy(null); notice(error.message, 'error'); status.textContent = ''; button.disabled = false; }
         });
     }
 
@@ -159,11 +179,40 @@
     }
 
     function renderComparison(host, session) {
-        const rows = session.rows || [];
+        readOnly = Boolean(session.read_only);
+        const group = row => row.status === 'live_unmatched' ? 'live_unmatched' : Number(row.product_id) ? 'live_matched' : 'source_only';
+        const rank = { live_matched: 0, live_unmatched: 1, source_only: 2 };
+        const rows = (session.rows || []).slice().sort((a, b) => rank[group(a)] - rank[group(b)]);
+        rows.forEach(row => { row.group = group(row); });
         host.innerHTML = `<div class="ppm-toolbar"><strong>${escapeHtml(session.manufacturer)}</strong> · ${escapeHtml(session.source_filename)} · ${rows.length.toLocaleString('tr-TR')} satır <label>Filtre <select id="ppm-filter"><option value="all">Tümü</option><option value="matched">Eşleşti</option><option value="unmatched">Eşleşmedi</option><option value="invalid">Geçersiz</option><option value="review">İnceleme Gerekli</option></select></label><button type="button" class="button" id="ppm-select-eligible">Uygunların Tümünü Seç</button><button type="button" class="button button-primary" id="ppm-open-confirm">Seçilenleri Uygula</button></div><div class="ppm-table-scroll"><table class="widefat striped ppm-grid"><thead><tr><th>Seç</th><th>Görsel</th><th>SKU</th><th>Ürün</th><th>Marka</th><th>Mevcut Normal</th><th>Mevcut İndirimli</th><th>Kaynak Fiyat</th><th>Kur</th><th>Önerilen Normal</th><th>Önerilen İndirimli</th><th>Son Güncelleme</th><th>Durum</th></tr></thead><tbody>${rows.map(rowHtml).join('')}</tbody></table></div><div id="ppm-save-state" aria-live="polite"></div>`;
-        const filter = host.querySelector('#ppm-filter'); filter.addEventListener('change', () => host.querySelectorAll('tbody tr').forEach((row) => { row.hidden = filter.value !== 'all' && row.dataset.status !== filter.value; }));
+        const filter = host.querySelector('#ppm-filter');
+        const filters = document.createElement('fieldset'); filters.className = 'ppm-filter-tags';
+        filters.innerHTML = '<legend>Gösterilecek ürünler</legend>' + [['live_matched','Canlıda · Eşleşti'],['live_unmatched','Canlıda · Dosyada Yok'],['source_only','Dosyada · Canlıda Yok']].map(([value,label],i) => `<label><input type="checkbox" value="${value}" ${i < 2 ? 'checked' : ''}> ${label} (${rows.filter(row => row.group === value).length})</label>`).join('');
+        filter.closest('label').replaceWith(filters);
+        host.querySelectorAll('tbody tr').forEach((element, index) => {
+            element.dataset.group = rows[index].group;
+            if (rows[index].source_price === null) element.cells[7].textContent = '—';
+        });
+        const applyFilters = () => {
+            const selected = [...filters.querySelectorAll('input:checked')].map(input => input.value);
+            host.querySelectorAll('tbody tr').forEach(row => { row.hidden = !selected.includes(row.dataset.group); });
+        };
+        filters.addEventListener('change', applyFilters); applyFilters();
+        const navigation = document.createElement('div'); navigation.className = 'ppm-session-actions';
+        navigation.innerHTML = `<p>${readOnly ? 'Tamamlandı — bu liste salt okunurdur.' : 'Taslak otomatik kaydedilir. Dosyayı yeniden yüklemeden Taslaklar ve Oturumlar ekranından devam edebilirsiniz.'}</p><a class="button" href="${escapeHtml(config.sessionsUrl)}">${readOnly ? 'Oturum Listesine Dön' : 'Taslağı Kaydet ve Çık'}</a> ${readOnly ? '' : '<button type="button" class="button" id="ppm-complete">Oturumu Tamamla</button>'}`;
+        host.prepend(navigation);
+        if (readOnly) { host.querySelector('#ppm-select-eligible').disabled = true; host.querySelector('#ppm-open-confirm').disabled = true; }
+        else { host.querySelector('#ppm-complete').addEventListener('click', completeSession); }
         host.querySelector('#ppm-select-eligible').addEventListener('click', () => host.querySelectorAll('.ppm-select:not(:disabled)').forEach((box) => { box.checked = true; saveRow(box.closest('tr')); }));
-        host.querySelectorAll('.ppm-sale').forEach((input) => { input.addEventListener('blur', () => saveRow(input.closest('tr'))); input.addEventListener('keydown', gridKeys); });
+        host.querySelectorAll('.ppm-sale:not(:disabled)').forEach((input) => {
+            input.addEventListener('input', () => {
+                const row = input.closest('tr'); clearTimeout(saveTimers.get(row));
+                saveTimers.set(row, setTimeout(() => { saveTimers.delete(row); saveRow(row); }, 350));
+                document.getElementById('ppm-save-state').textContent = 'Kaydediliyor…';
+            });
+            input.addEventListener('blur', () => { const row = input.closest('tr'); clearTimeout(saveTimers.get(row)); saveTimers.delete(row); saveRow(row); });
+            input.addEventListener('keydown', gridKeys);
+        });
         host.querySelectorAll('.ppm-select').forEach((input) => input.addEventListener('change', () => saveRow(input.closest('tr'))));
         host.querySelectorAll('.ppm-sku-preview').forEach((trigger) => {
             trigger.addEventListener('mouseenter', () => showProductPreview(trigger));
@@ -175,7 +224,7 @@
     }
 
     function rowHtml(row) {
-        const eligible = Number(row.eligible) === 1;
+        const eligible = Number(row.eligible) === 1 && !readOnly;
         const preview = row.preview ? escapeHtml(JSON.stringify({ ...row.preview, sku: row.sku, name: row.product_name, brand: row.product_brand })) : '';
         const sku = row.preview ? `<button type="button" class="ppm-sku-preview" data-preview="${preview}" aria-label="${escapeHtml(row.sku)} ürününü ön izle"><code>${escapeHtml(row.sku)}</code></button>` : `<code>${escapeHtml(row.sku)}</code>`;
         return `<tr data-id="${Number(row.id)}" data-status="${escapeHtml(row.status)}"><td><input class="ppm-select" type="checkbox" ${Number(row.selected) ? 'checked' : ''} ${eligible ? '' : 'disabled'} aria-label="${escapeHtml(row.sku)} satırını seç"></td><td>${row.image ? `<img class="ppm-thumb" src="${escapeHtml(row.image)}" alt="">` : ''}</td><td>${sku}</td><td><div class="ppm-product-name">${escapeHtml(row.product_name || row.source_name)}</div></td><td>${escapeHtml(row.product_brand)}</td><td class="num">${money(row.current_regular)}</td><td class="num">${money(row.current_sale)}</td><td class="num">${money(row.source_price)} ${escapeHtml(row.currency)}</td><td class="num">${escapeHtml(row.currency === 'TRY' ? '1' : '')}</td><td class="num">${row.proposed_regular === null ? '—' : money(row.proposed_regular)}</td><td class="ppm-sale-cell"><input class="ppm-sale" type="number" min="0" step="0.01" value="${escapeHtml(row.proposed_sale || 0)}" ${eligible ? '' : 'disabled'} aria-label="${escapeHtml(row.sku)} önerilen indirimli fiyat"></td><td>${escapeHtml(row.last_updated_at || '—')}</td><td><span class="ppm-badge ppm-badge--${escapeHtml(row.status)}">${escapeHtml(statusLabels[row.status] || row.status)}</span>${row.validation_message ? `<div class="ppm-validation">${escapeHtml(row.validation_message)}</div>` : ''}</td></tr>`;
@@ -195,18 +244,66 @@
     function schedulePreviewClose() { clearTimeout(previewTimer); previewTimer = setTimeout(hideProductPreview, 350); }
     function hideProductPreview() { const panel = document.getElementById('ppm-product-preview'); if (panel) panel.hidden = true; }
 
-    async function saveRow(row) {
+    function saveRow(row) {
+        if (readOnly || row.querySelector('.ppm-sale').disabled) return Promise.resolve();
         const state = document.getElementById('ppm-save-state'); state.textContent = 'Kaydediliyor…';
-        try { await api(`sessions/${config.sessionId}/rows/${row.dataset.id}`, { method: 'PATCH', body: JSON.stringify({ proposed_sale: row.querySelector('.ppm-sale').value, selected: row.querySelector('.ppm-select').checked }) }); state.textContent = 'Kaydedildi'; }
-        catch (error) { state.textContent = 'Kaydedilemedi'; notice(error.message, 'error'); }
+        const body = JSON.stringify({ proposed_sale: row.querySelector('.ppm-sale').value, selected: row.querySelector('.ppm-select').checked });
+        const previous = saves.get(row) || Promise.resolve();
+        const promise = previous.then(() => api(`sessions/${config.sessionId}/rows/${row.dataset.id}`, { method: 'PATCH', keepalive: true, body }))
+            .then(() => { failedRows.delete(row); })
+            .catch(error => { failedRows.add(row); notice(error.message + ' Taslaktan çıkmadan önce tekrar kaydedin.', 'error'); })
+            .finally(() => {
+                if (saves.get(row) === promise) saves.delete(row);
+                state.textContent = saves.size || saveTimers.size ? 'Kaydediliyor…' : failedRows.size ? 'Kaydedilemedi — tekrar deneyin' : 'Kaydedildi';
+            });
+        saves.set(row, promise); return promise;
     }
+
+    async function flushDraft() {
+        for (const [row, timer] of saveTimers) { clearTimeout(timer); saveRow(row); }
+        saveTimers.clear();
+        for (const row of failedRows) saveRow(row);
+        while (saves.size) await Promise.all([...saves.values()]);
+        if (failedRows.size) throw new Error('Kaydedilemeyen hücreler var. Oturumdan çıkılmadı.');
+    }
+
+    async function completeSession() {
+        try { await flushDraft(); } catch (error) { notice(error.message, 'error'); return; }
+        const modal = document.getElementById('ppm-confirm-modal');
+        document.getElementById('ppm-modal-title').textContent = 'Oturum tamamlanacak';
+        document.getElementById('ppm-modal-summary').textContent = 'Oturum salt okunur liste olarak saklanacak. Bu işlem fiyat uygulamaz. Seçilmiş ama uygulanmamış fiyatlar da taslak değer olarak arşivlenir.';
+        const button = document.getElementById('ppm-confirm-apply'); button.textContent = 'Tamamla ve Liste Olarak Sakla';
+        modal.hidden = false;
+        modal.querySelector('[data-ppm-close]').onclick = () => { modal.hidden = true; };
+        button.onclick = async () => {
+            button.disabled = true;
+            try { await api(`sessions/${config.sessionId}/complete`, { method: 'POST', body: '{}' }); window.location.reload(); }
+            catch (error) { notice(error.message, 'error'); button.disabled = false; }
+        };
+    }
+
+    document.addEventListener('click', async event => {
+        const link = event.target.closest('a[href]');
+        if (!config.sessionId || readOnly || !link || link.target === '_blank' || event.ctrlKey || event.metaKey || event.shiftKey || link.getAttribute('href').startsWith('#')) return;
+        event.preventDefault(); busy('Taslak kaydediliyor…');
+        try { await flushDraft(); window.location.assign(link.href); }
+        catch (error) { busy(null); notice(error.message, 'error'); }
+    });
+    window.addEventListener('pagehide', () => {
+        for (const [row, timer] of saveTimers) { clearTimeout(timer); saveRow(row); }
+        saveTimers.clear();
+    });
 
     function gridKeys(event) {
         if (event.key !== 'Enter') return; event.preventDefault(); event.currentTarget.blur();
         const inputs = [...document.querySelectorAll('.ppm-sale:not(:disabled)')]; const next = inputs[inputs.indexOf(event.currentTarget) + (event.shiftKey ? -1 : 1)]; if (next) next.focus();
     }
 
-    function openModal() {
+    async function openModal() {
+        if (readOnly) return;
+        try { await flushDraft(); } catch (error) { notice(error.message, 'error'); return; }
+        document.getElementById('ppm-modal-title').textContent = 'Fiyat güncellemelerini onaylayın';
+        document.getElementById('ppm-confirm-apply').textContent = 'Seçilen Fiyatları Güncelle';
         const selected = [...document.querySelectorAll('.ppm-select:checked')]; if (!selected.length) { notice('Uygulamak için en az bir uygun satır seçin.', 'warning'); return; }
         const modal = document.getElementById('ppm-confirm-modal'); document.getElementById('ppm-modal-summary').textContent = `${selected.length} ürünün normal ve indirimli fiyatı güncellenecek. Ürünlerin diğer alanları değiştirilmeyecek.`; modal.hidden = false;
         modal.querySelector('[data-ppm-close]').onclick = () => { modal.hidden = true; };

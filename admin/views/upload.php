@@ -1,6 +1,7 @@
 <?php defined( 'ABSPATH' ) || exit; ?>
 <div class="wrap ppm-wrap">
     <h1>Fiyat Listesi Yükle</h1>
+    <p><a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=ppm-sessions' ) ); ?>">Kaydedilmiş Taslaklar ve Oturumlar — Kaldığım Yerden Devam Et</a></p>
     <p>Bir kaynak profili ve tek bir fiyat listesi seçin. Dosya tarayıcınızda ayrıştırılır; özgün dosya sunucuda kalıcı olarak saklanmaz.</p>
     <div id="ppm-notices" aria-live="polite"></div>
     <form id="ppm-upload-form" class="ppm-card">
@@ -14,4 +15,3 @@
         <p><button class="button button-primary" type="submit">Dosyayı Analiz Et</button> <span id="ppm-upload-status"></span></p>
     </form>
 </div>
-

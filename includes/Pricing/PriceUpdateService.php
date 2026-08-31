@@ -12,6 +12,7 @@ final class PriceUpdateService {
         if ( ! $row_ids || count( $row_ids ) > 500 ) { throw new RuntimeException( 'Uygulanacak satır seçimi geçersiz.' ); }
         $session = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_sessions WHERE id=%d", $session_id ), ARRAY_A );
         if ( ! $session ) { throw new RuntimeException( 'Oturum bulunamadı.' ); }
+        if ( in_array( $session['status'], array( 'completed', 'processing' ), true ) ) { throw new RuntimeException( 'Bu oturum salt okunurdur.' ); }
         $user = get_userdata( $user_id );
         $now  = current_time( 'mysql', true );
         $wpdb->insert( $wpdb->prefix . 'ppm_batches', array( 'session_id' => $session_id, 'user_id' => $user_id, 'user_name' => $user ? $user->display_name : '', 'operation' => 'update', 'status' => 'processing', 'selected_count' => count( $row_ids ), 'created_at' => $now ) );
@@ -47,7 +48,7 @@ final class PriceUpdateService {
         }
         $status = $failure ? ( $success ? 'partial' : 'failed' ) : 'completed';
         $wpdb->update( $wpdb->prefix . 'ppm_batches', array( 'status' => $status, 'success_count' => $success, 'failure_count' => $failure, 'completed_at' => current_time( 'mysql', true ) ), array( 'id' => $batch_id ) );
-        $wpdb->update( $wpdb->prefix . 'ppm_sessions', array( 'status' => 'completed' === $status ? 'completed' : 'partial', 'updated_at' => current_time( 'mysql', true ) ), array( 'id' => $session_id ) );
+        $wpdb->update( $wpdb->prefix . 'ppm_sessions', array( 'status' => $failure ? 'partial' : 'draft', 'updated_at' => current_time( 'mysql', true ) ), array( 'id' => $session_id ) );
         return compact( 'batch_id', 'status', 'success', 'failure', 'results' );
     }
 
@@ -62,4 +63,3 @@ final class PriceUpdateService {
         ) );
     }
 }
-

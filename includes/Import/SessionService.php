@@ -38,6 +38,7 @@ final class SessionService {
             )
         );
         $session_id = (int) $wpdb->insert_id;
+        if ( ! $session_id ) { throw new RuntimeException( 'Taslak oturumu kaydedilemedi.' ); }
 
         $sku_counts = array();
         foreach ( $source_rows as $source ) {
@@ -49,7 +50,7 @@ final class SessionService {
         foreach ( $source_rows as $index => $source ) {
             $row = $this->prepare_row( $source, $index + 1, $profile->manufacturer(), $rates, $sku_counts );
             $row['session_id'] = $session_id;
-            $wpdb->insert( $wpdb->prefix . 'ppm_rows', $row );
+            if ( false === $wpdb->insert( $wpdb->prefix . 'ppm_rows', $row ) ) { throw new RuntimeException( 'Taslak satırı kaydedilemedi. Lütfen dosyayı yeniden analiz edin.' ); }
         }
 
         $wpdb->update( $wpdb->prefix . 'ppm_sessions', array( 'status' => 'draft', 'updated_at' => current_time( 'mysql', true ) ), array( 'id' => $session_id ) );
@@ -63,6 +64,9 @@ final class SessionService {
             throw new RuntimeException( 'Oturum bulunamadı veya erişim yetkiniz yok.' );
         }
         $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_rows WHERE session_id=%d ORDER BY id ASC", $session_id ), ARRAY_A );
+        if ( 'completed' !== $session['status'] ) {
+            $rows = array_merge( $rows, ( new \ProductPriceManager\WooCommerce\CatalogRows() )->missing( $rows, $session['manufacturer'] ) );
+        }
         foreach ( $rows as &$row ) {
             $row['image'] = $row['product_id'] ? ( wp_get_attachment_image_url( get_post_thumbnail_id( (int) $row['product_id'] ), 'woocommerce_thumbnail' ) ?: wc_placeholder_img_src( 'woocommerce_thumbnail' ) ) : '';
             $row['preview'] = null;
@@ -81,7 +85,25 @@ final class SessionService {
         }
         $session['exchange_rates'] = json_decode( $session['exchange_rates'] ?: '{}', true );
         $session['rows'] = $rows;
+        $session['read_only'] = 'completed' === $session['status'] || 'processing' === $session['status'];
         return $session;
+    }
+
+    public function complete( int $session_id, int $user_id ): array {
+        global $wpdb;
+        $session = $this->get( $session_id, $user_id );
+        if ( $session['read_only'] ) { throw new RuntimeException( 'Bu oturum düzenlenemez.' ); }
+        // Freeze absent live products too, so the completed list remains a snapshot.
+        $source_row = (int) $wpdb->get_var( $wpdb->prepare( "SELECT MAX(source_row) FROM {$wpdb->prefix}ppm_rows WHERE session_id=%d", $session_id ) );
+        foreach ( $session['rows'] as $row ) {
+            if ( (int) $row['id'] >= 0 ) { continue; }
+            unset( $row['id'], $row['image'], $row['preview'] );
+            $row['session_id'] = $session_id;
+            $row['source_row'] = ++$source_row;
+            if ( false === $wpdb->insert( $wpdb->prefix . 'ppm_rows', $row ) ) { throw new RuntimeException( 'Oturum listesi arşivlenemedi.' ); }
+        }
+        if ( false === $wpdb->update( $wpdb->prefix . 'ppm_sessions', array( 'status' => 'completed', 'updated_at' => current_time( 'mysql', true ) ), array( 'id' => $session_id ) ) ) { throw new RuntimeException( 'Oturum tamamlanamadı.' ); }
+        return array( 'completed' => true );
     }
 
     private function prepare_row( array $source, int $fallback_row, string $manufacturer, array $rates, array $sku_counts ): array {
@@ -93,7 +115,7 @@ final class SessionService {
         $status     = 'unmatched';
         $message    = 'Bu SKU canlı katalogda bulunamadı.';
         $eligible   = 0;
-        $product    = null;
+        $product    = '' !== $sku ? $this->lookup->by_sku( $sku ) : null;
         $price      = ValueNormalizer::price( $price_raw );
 
         if ( '' === $sku ) { $status = 'invalid'; $message = 'Kaynak SKU boş.'; }
@@ -101,7 +123,6 @@ final class SessionService {
         elseif ( null === $price ) { $status = 'invalid'; $message = 'Kaynak fiyat geçersiz.'; }
         elseif ( null === $currency ) { $status = 'invalid'; $message = 'Desteklenmeyen para birimi.'; }
         else {
-            $product = $this->lookup->by_sku( $sku );
             if ( $product ) {
                 if ( $product['sku'] !== $sku ) { $status = 'review'; $message = 'Canlı katalogdaki SKU büyük/küçük harf dahil birebir uyuşmuyor.'; }
                 elseif ( 'simple' !== $product['type'] ) { $status = 'unsupported'; $message = 'V1 yalnızca basit ürünleri destekler.'; }
