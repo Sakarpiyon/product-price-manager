@@ -2,7 +2,6 @@
     'use strict';
 
     const config = window.ppmConfig || {};
-    const profileMap = new Map((config.profiles || []).map((profile) => [profile.id, profile]));
     const statusLabels = {
         matched: 'Eşleşti', unmatched: 'Eşleşmedi', invalid: 'Geçersiz', duplicate: 'Yinelenen SKU',
         review: 'İnceleme Gerekli', unsupported: 'Desteklenmiyor', changed: 'Değişti', unchanged: 'Değişmedi', live_unmatched: 'Dosyada Yok',
@@ -82,35 +81,15 @@
         return rows;
     }
 
-    function findColumn(headers, exact, contains) {
-        const normalized = headers.map(normalizeLabel);
-        if (exact) {
-            const index = normalized.indexOf(normalizeLabel(exact));
-            if (index >= 0) return index;
-        }
-        if (contains) return normalized.findIndex((label) => label.includes(normalizeLabel(contains)));
-        return -1;
-    }
-
-    function extractTabularRows(rawSheets, profile) {
-        const pattern = new RegExp(profile.sheet_pattern || '.*', 'i');
-        const sheet = rawSheets.find((candidate) => pattern.test(candidate.name)) || rawSheets[0];
-        if (!sheet) throw new Error('Dosyada okunabilir çalışma sayfası bulunamadı.');
-        let headerIndex = -1;
-        for (let index = 0; index < Math.min(sheet.rows.length, 80); index++) {
-            const labels = sheet.rows[index].map(normalizeLabel);
-            const matches = (profile.header_terms || []).filter((term) => labels.some((label) => label.includes(normalizeLabel(term))));
-            if (matches.length >= Math.min(2, (profile.header_terms || []).length)) { headerIndex = index; break; }
-        }
-        if (headerIndex < 0) throw new Error('Seçilen kaynak profiline ait sütun başlıkları bulunamadı.');
-        const headers = sheet.rows[headerIndex]; const columns = profile.columns || {};
-        const skuIndex = findColumn(headers, columns.sku); const nameIndex = findColumn(headers, columns.name);
-        const priceIndex = findColumn(headers, columns.price, columns.price_contains); const currencyIndex = findColumn(headers, columns.currency);
-        if (skuIndex < 0 || priceIndex < 0) throw new Error('SKU veya fiyat sütunu güvenilir biçimde belirlenemedi.');
+    function extractTabularRows(detected) {
+        const { profile, sheet, headerIndex, columns } = detected;
+        const skuIndex = columns.sku; const nameIndex = columns.name;
+        const priceIndex = columns.price; const currencyIndex = columns.currency;
         const output = [];
         for (let index = headerIndex + 1; index < sheet.rows.length; index++) {
             const source = sheet.rows[index]; const sku = String(source[skuIndex] ?? '').trim();
             if (!sku) continue;
+            if (normalizeLabel(sku) === normalizeLabel(sheet.rows[headerIndex][skuIndex]) && normalizeLabel(source[priceIndex]) === normalizeLabel(sheet.rows[headerIndex][priceIndex])) continue;
             output.push({
                 source_row: index + 1, sku, name: nameIndex >= 0 ? String(source[nameIndex] ?? '').trim() : '',
                 price: parseLocaleNumber(source[priceIndex]),
@@ -126,12 +105,11 @@
         return fallback || text;
     }
 
-    async function readFile(file, profile) {
+    async function readFile(file, manufacturer) {
         const extension = file.name.split('.').pop().toLowerCase();
-        if (!(profile.file_types || []).includes(extension)) throw new Error('Dosya türü seçilen kaynak profiliyle uyuşmuyor.');
+        if (!['xlsx', 'xls', 'csv', 'pdf'].includes(extension)) throw new Error('Desteklenmeyen dosya türü.');
         if (file.size > 75 * 1024 * 1024) throw new Error('Dosya 75 MB sınırını aşıyor.');
         if (extension === 'pdf') {
-            if (profile.parser === 'ocr-required') throw new Error('Bu dosya görüntü tabanlıdır. OCR desteği ikinci sürümde eklenecek.');
             throw new Error('Metin PDF ayrıştırıcısı bu geliştirme diliminde henüz etkin değil; dosya değiştirilmedi ve fiyat güncellenmedi.');
         }
         let sheets;
@@ -140,7 +118,8 @@
             const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true });
             sheets = workbook.SheetNames.map((name) => ({ name, rows: XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, raw: true, defval: '' }) }));
         }
-        return extractTabularRows(sheets, profile);
+        const detected = PPMProfileDetector.detect(sheets, config.profiles || [], manufacturer, extension);
+        return { profile: detected.profile, rows: extractTabularRows(detected) };
     }
 
     async function sha256(file) {
@@ -152,18 +131,18 @@
         const form = document.getElementById('ppm-upload-form'); if (!form) return;
         form.addEventListener('submit', async (event) => {
             event.preventDefault(); const button = form.querySelector('button[type="submit"]'); const status = document.getElementById('ppm-upload-status');
-            const profile = profileMap.get(document.getElementById('ppm-profile').value); const file = document.getElementById('ppm-file').files[0];
-            if (!profile || !file) { notice('Kaynak profili ve fiyat listesi seçilmelidir.', 'error'); return; }
-            button.disabled = true; status.textContent = 'Dosya yerel olarak ayrıştırılıyor…';
+            const manufacturer = document.getElementById('ppm-brand').value; const file = document.getElementById('ppm-file').files[0];
+            if (!manufacturer || !file) { notice('Markayı ve o markaya ait fiyat dosyasını seçin.', 'error'); return; }
+            button.disabled = true; status.textContent = 'Dosya inceleniyor; markanın uygun şablonu otomatik aranıyor…';
             busy(status.textContent);
             try {
                 await new Promise(resolve => setTimeout(resolve, 60));
-                const rows = await readFile(file, profile); if (!rows.length) throw new Error('Dosyada işlenebilir ürün satırı bulunamadı.');
-                status.textContent = `${rows.length.toLocaleString('tr-TR')} satır doğrulanıyor ve katalogla eşleştiriliyor…`;
+                const { profile, rows } = await readFile(file, manufacturer); if (!rows.length) throw new Error('Dosyada işlenebilir ürün satırı bulunamadı.');
+                status.textContent = `Dosya şablonu tanındı. ${rows.length.toLocaleString('tr-TR')} satır katalogla eşleştiriliyor…`;
                 busy(status.textContent);
                 const rates = {}; const eur = document.getElementById('ppm-eur').value; const usd = document.getElementById('ppm-usd').value;
                 if (eur) rates.EUR = Number(eur); if (usd) rates.USD = Number(usd);
-                const session = await api('sessions', { method: 'POST', body: JSON.stringify({ profile_id: profile.id, filename: file.name, file_hash: await sha256(file), source_date: document.getElementById('ppm-source-date').value, exchange_rates: rates, rows }) });
+                const session = await api('sessions', { method: 'POST', body: JSON.stringify({ manufacturer, profile_id: profile.id, filename: file.name, file_hash: await sha256(file), source_date: document.getElementById('ppm-source-date').value, exchange_rates: rates, rows }) });
                 window.location.assign(`${config.comparisonUrl}&session_id=${session.id}`);
             } catch (error) { busy(null); notice(error.message, 'error'); status.textContent = ''; button.disabled = false; }
         });

@@ -14,6 +14,9 @@ final class SessionService {
     public function create( array $input, int $user_id ): array {
         global $wpdb;
         $profile      = $this->profiles->get( sanitize_key( $input['profile_id'] ?? '' ) );
+        if ( isset( $input['manufacturer'] ) && $profile->manufacturer() !== sanitize_text_field( $input['manufacturer'] ) ) {
+            throw new RuntimeException( 'Belirlenen dosya şablonu seçilen markayla uyuşmuyor.' );
+        }
         $filename     = sanitize_file_name( $input['filename'] ?? '' );
         $hash         = strtolower( sanitize_text_field( $input['file_hash'] ?? '' ) );
         $source_rows  = is_array( $input['rows'] ?? null ) ? $input['rows'] : array();

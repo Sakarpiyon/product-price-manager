@@ -27,7 +27,8 @@ final class Admin {
         wp_enqueue_style( 'ppm-admin', PPM_URL . 'assets/dist/admin.css', array(), PPM_VERSION );
         wp_enqueue_script( 'ppm-xlsx', PPM_URL . 'assets/vendor/xlsx.full.min.js', array(), '0.18.5', true );
         wp_enqueue_style( 'ppm-workflow', PPM_URL . 'assets/dist/workflow.css', array( 'ppm-admin' ), (string) filemtime( PPM_DIR . 'assets/dist/workflow.css' ) );
-        wp_enqueue_script( 'ppm-admin', PPM_URL . 'assets/dist/admin.js', array( 'ppm-xlsx' ), (string) filemtime( PPM_DIR . 'assets/dist/admin.js' ), true );
+        wp_enqueue_script( 'ppm-profile-detector', PPM_URL . 'assets/dist/profile-detector.js', array(), (string) filemtime( PPM_DIR . 'assets/dist/profile-detector.js' ), true );
+        wp_enqueue_script( 'ppm-admin', PPM_URL . 'assets/dist/admin.js', array( 'ppm-xlsx', 'ppm-profile-detector' ), (string) filemtime( PPM_DIR . 'assets/dist/admin.js' ), true );
         wp_localize_script( 'ppm-admin', 'ppmConfig', array(
             'restUrl' => esc_url_raw( rest_url( 'product-price-manager/v1/' ) ), 'nonce' => wp_create_nonce( 'wp_rest' ),
             'profiles' => array_map( static fn( $profile ) => $profile->browser_config(), $this->profiles->all() ),
