@@ -6,13 +6,19 @@ use RuntimeException;
 use Throwable;
 
 final class PriceUpdateService {
-    public function apply( int $session_id, array $row_ids, int $user_id ): array {
+    public function apply( int $session_id, array $row_ids, int $user_id, array $brand_reviews = array() ): array {
         global $wpdb;
         $row_ids = array_values( array_unique( array_filter( array_map( 'absint', $row_ids ) ) ) );
         if ( ! $row_ids || count( $row_ids ) > 500 ) { throw new RuntimeException( 'Uygulanacak satır seçimi geçersiz.' ); }
         $session = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_sessions WHERE id=%d", $session_id ), ARRAY_A );
         if ( ! $session ) { throw new RuntimeException( 'Oturum bulunamadı.' ); }
         if ( in_array( $session['status'], array( 'completed', 'processing' ), true ) ) { throw new RuntimeException( 'Bu oturum salt okunurdur.' ); }
+        // Revalidate live brand state before any write; client-side color/checkbox alone is not authorization.
+        foreach ( $row_ids as $row_id ) {
+            $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_rows WHERE id=%d AND session_id=%d", $row_id, $session_id ), ARRAY_A );
+            if ( ! $row || ! (int) $row['selected'] || ! (int) $row['eligible'] ) { throw new RuntimeException( 'Yalnızca seçilmiş uygun satırlar uygulanabilir.' ); }
+            $this->validate_brand( $session, $row, $brand_reviews );
+        }
         $user = get_userdata( $user_id );
         $now  = current_time( 'mysql', true );
         $wpdb->insert( $wpdb->prefix . 'ppm_batches', array( 'session_id' => $session_id, 'user_id' => $user_id, 'user_name' => $user ? $user->display_name : '', 'operation' => 'update', 'status' => 'processing', 'selected_count' => count( $row_ids ), 'created_at' => $now ) );
@@ -27,6 +33,7 @@ final class PriceUpdateService {
                 if ( ! $row || ! (int) $row['eligible'] || ! $row['product_id'] ) { throw new RuntimeException( 'Satır güncellemeye uygun değil.' ); }
                 $product = wc_get_product( (int) $row['product_id'] );
                 if ( ! $product || 'simple' !== $product->get_type() || $product->get_sku() !== $row['sku'] ) { throw new RuntimeException( 'Canlı ürün doğrulaması başarısız.' ); }
+                $this->validate_brand( $session, $row, $brand_reviews );
                 $old_regular = '' === $product->get_regular_price() ? 0 : (float) $product->get_regular_price();
                 $old_sale = '' === $product->get_sale_price() ? 0 : (float) $product->get_sale_price();
                 $product->set_regular_price( wc_format_decimal( $row['proposed_regular'] ) );
@@ -50,6 +57,14 @@ final class PriceUpdateService {
         $wpdb->update( $wpdb->prefix . 'ppm_batches', array( 'status' => $status, 'success_count' => $success, 'failure_count' => $failure, 'completed_at' => current_time( 'mysql', true ) ), array( 'id' => $batch_id ) );
         $wpdb->update( $wpdb->prefix . 'ppm_sessions', array( 'status' => $failure ? 'partial' : 'draft', 'updated_at' => current_time( 'mysql', true ) ), array( 'id' => $session_id ) );
         return compact( 'batch_id', 'status', 'success', 'failure', 'results' );
+    }
+
+    private function validate_brand( array $session, array $row, array $reviews ): void {
+        $status = \ProductPriceManager\WooCommerce\BrandPolicy::product( (int) $row['product_id'], $session['manufacturer'] );
+        if ( 'brand' === $session['matching_mode'] && 'matched' !== $status ) { throw new RuntimeException( 'Ürün artık seçili markaya ait değil. Yeniden analiz edin.' ); }
+        if ( 'matched' !== $status && ( $reviews[ $row['id'] ] ?? '' ) !== $status ) {
+            throw new RuntimeException( 'Farklı veya boş markalı satırlar için marka uyarısını son onayda kabul etmelisiniz. Marka bilgisi değiştiyse oturumu yeniden analiz edin.' );
+        }
     }
 
     private function audit( int $batch_id, array $session, array $row, int $user_id, $user, $old_regular, $old_sale, string $status, string $error, array $rates ): void {

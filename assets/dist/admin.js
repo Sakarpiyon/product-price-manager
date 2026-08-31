@@ -8,6 +8,7 @@
     };
     let previewTimer;
     let readOnly = false;
+    const brandLabels = { matched: 'Marka eşleşiyor', different: 'Marka farklı', empty: 'Marka boş', none: 'Ürün bulunamadı' };
     const saves = new Map();
     const saveTimers = new Map();
     const failedRows = new Set();
@@ -142,7 +143,8 @@
                 busy(status.textContent);
                 const rates = {}; const eur = document.getElementById('ppm-eur').value; const usd = document.getElementById('ppm-usd').value;
                 if (eur) rates.EUR = Number(eur); if (usd) rates.USD = Number(usd);
-                const session = await api('sessions', { method: 'POST', body: JSON.stringify({ manufacturer, profile_id: profile.id, filename: file.name, file_hash: await sha256(file), source_date: document.getElementById('ppm-source-date').value, exchange_rates: rates, rows }) });
+                const matching_mode = form.querySelector('input[name="ppm-matching-mode"]:checked').value;
+                const session = await api('sessions', { method: 'POST', body: JSON.stringify({ matching_mode, manufacturer, profile_id: profile.id, filename: file.name, file_hash: await sha256(file), source_date: document.getElementById('ppm-source-date').value, exchange_rates: rates, rows }) });
                 window.location.assign(`${config.comparisonUrl}&session_id=${session.id}`);
             } catch (error) { busy(null); notice(error.message, 'error'); status.textContent = ''; button.disabled = false; }
         });
@@ -170,19 +172,31 @@
         filter.closest('label').replaceWith(filters);
         host.querySelectorAll('tbody tr').forEach((element, index) => {
             element.dataset.group = rows[index].group;
+            const brand = rows[index].brand_status || 'none'; element.dataset.brandStatus = brand;
+            element.cells[4].innerHTML = `${escapeHtml(rows[index].product_brand || '')}<br><span class="ppm-brand-tag ppm-brand-${escapeHtml(brand)}">${escapeHtml(brandLabels[brand] || 'Marka bilinmiyor')}</span>`;
             if (rows[index].source_price === null) element.cells[7].textContent = '—';
         });
+        const brandFilters = document.createElement('fieldset'); brandFilters.className = 'ppm-filter-tags ppm-brand-filters';
+        brandFilters.innerHTML = '<legend>Marka bilgisi</legend>' + ['matched','different','empty'].map(value => `<label><input type="checkbox" value="${value}" checked> ${brandLabels[value]} (${rows.filter(row => row.brand_status === value).length})</label>`).join('');
+        if (session.matching_mode === 'sku') filters.after(brandFilters);
         const applyFilters = () => {
             const selected = [...filters.querySelectorAll('input:checked')].map(input => input.value);
-            host.querySelectorAll('tbody tr').forEach(row => { row.hidden = !selected.includes(row.dataset.group); });
+            const selectedBrands = [...brandFilters.querySelectorAll('input:checked')].map(input => input.value);
+            host.querySelectorAll('tbody tr').forEach(row => { row.hidden = !selected.includes(row.dataset.group) || (session.matching_mode === 'sku' && row.dataset.brandStatus !== 'none' && !selectedBrands.includes(row.dataset.brandStatus)); });
         };
+        brandFilters.addEventListener('change', applyFilters);
         filters.addEventListener('change', applyFilters); applyFilters();
         const navigation = document.createElement('div'); navigation.className = 'ppm-session-actions';
         navigation.innerHTML = `<p>${readOnly ? 'Tamamlandı — bu liste salt okunurdur.' : 'Taslak otomatik kaydedilir. Dosyayı yeniden yüklemeden Taslaklar ve Oturumlar ekranından devam edebilirsiniz.'}</p><a class="button" href="${escapeHtml(config.sessionsUrl)}">${readOnly ? 'Oturum Listesine Dön' : 'Taslağı Kaydet ve Çık'}</a> ${readOnly ? '' : '<button type="button" class="button" id="ppm-complete">Oturumu Tamamla</button>'}`;
         host.prepend(navigation);
+        const modeLabel = document.createElement('p'); modeLabel.textContent = 'Arama kapsamı: ' + (session.matching_mode === 'brand' ? 'Yalnızca seçili marka' : 'Tüm katalogda kesin SKU'); navigation.prepend(modeLabel);
         if (readOnly) { host.querySelector('#ppm-select-eligible').disabled = true; host.querySelector('#ppm-open-confirm').disabled = true; }
         else { host.querySelector('#ppm-complete').addEventListener('click', completeSession); }
-        host.querySelector('#ppm-select-eligible').addEventListener('click', () => host.querySelectorAll('.ppm-select:not(:disabled)').forEach((box) => { box.checked = true; saveRow(box.closest('tr')); }));
+        host.querySelector('#ppm-select-eligible').textContent = 'Görünür Güvenli Satırları Seç';
+        host.querySelector('#ppm-select-eligible').addEventListener('click', () => host.querySelectorAll('.ppm-select:not(:disabled)').forEach((box) => {
+            const row = box.closest('tr');
+            if (!row.hidden && row.dataset.brandStatus === 'matched') { box.checked = true; saveRow(row); }
+        }));
         host.querySelectorAll('.ppm-sale:not(:disabled)').forEach((input) => {
             input.addEventListener('input', () => {
                 const row = input.closest('tr'); clearTimeout(saveTimers.get(row));
@@ -200,6 +214,25 @@
             trigger.addEventListener('blur', schedulePreviewClose);
         });
         host.querySelector('#ppm-open-confirm').addEventListener('click', openModal);
+        if (session.can_expand && !readOnly) {
+            notice('Seçili marka içinde eşleşme bulunamadı. Aynı dosyayla aramayı tüm ürünlere genişletebilirsiniz.', 'warning');
+            const expand = document.createElement('button'); expand.className = 'button'; expand.textContent = 'Aramayı Genişlet';
+            expand.addEventListener('click', openExpansion); navigation.appendChild(expand);
+            openExpansion();
+        }
+    }
+
+    function openExpansion() {
+        const modal = document.getElementById('ppm-confirm-modal');
+        document.getElementById('ppm-modal-title').textContent = 'Arama kapsamını genişletmek ister misiniz?';
+        document.getElementById('ppm-modal-summary').textContent = 'Seçili marka içinde eşleşme bulunamadı. Aynı dosyayla tüm katalogda kesin SKU aranacak. Marka farklı veya boş olanlar uyarıyla gösterilecek. Mevcut taslak korunur; yeni bir taslak açılır. Fiyat uygulanmaz.';
+        const button = document.getElementById('ppm-confirm-apply'); button.textContent = 'Evet, Tüm Ürünlerde Ara'; button.disabled = false;
+        modal.hidden = false; modal.querySelector('[data-ppm-close]').onclick = () => { modal.hidden = true; };
+        button.onclick = async () => {
+            button.disabled = true; busy('Arama tüm katalogda genişletiliyor…');
+            try { const session = await api(`sessions/${config.sessionId}/expand`, {method:'POST',body:JSON.stringify({confirmed:true})}); window.location.assign(`${config.comparisonUrl}&session_id=${session.id}`); }
+            catch(error) { busy(null); notice(error.message,'error'); button.disabled = false; }
+        };
     }
 
     function rowHtml(row) {
@@ -252,6 +285,7 @@
         document.getElementById('ppm-modal-title').textContent = 'Oturum tamamlanacak';
         document.getElementById('ppm-modal-summary').textContent = 'Oturum salt okunur liste olarak saklanacak. Bu işlem fiyat uygulamaz. Seçilmiş ama uygulanmamış fiyatlar da taslak değer olarak arşivlenir.';
         const button = document.getElementById('ppm-confirm-apply'); button.textContent = 'Tamamla ve Liste Olarak Sakla';
+        button.disabled = false;
         modal.hidden = false;
         modal.querySelector('[data-ppm-close]').onclick = () => { modal.hidden = true; };
         button.onclick = async () => {
@@ -285,10 +319,24 @@
         document.getElementById('ppm-confirm-apply').textContent = 'Seçilen Fiyatları Güncelle';
         const selected = [...document.querySelectorAll('.ppm-select:checked')]; if (!selected.length) { notice('Uygulamak için en az bir uygun satır seçin.', 'warning'); return; }
         const modal = document.getElementById('ppm-confirm-modal'); document.getElementById('ppm-modal-summary').textContent = `${selected.length} ürünün normal ve indirimli fiyatı güncellenecek. Ürünlerin diğer alanları değiştirilmeyecek.`; modal.hidden = false;
+        const riskRows = selected.map(box => box.closest('tr')).filter(row => ['different','empty'].includes(row.dataset.brandStatus));
+        const applyButton = document.getElementById('ppm-confirm-apply'); applyButton.disabled = riskRows.length > 0;
+        let acknowledgement = null;
+        if (riskRows.length) {
+            const different = riskRows.filter(row => row.dataset.brandStatus === 'different').length;
+            const warning = document.createElement('p'); warning.className = 'ppm-brand-warning';
+            warning.textContent = `Dikkat: ${different} ürünün markası farklı, ${riskRows.length - different} ürünün marka bilgisi boş. SKU eşleşmesi ürünün doğruluğunu garanti etmez.`;
+            const label = document.createElement('label'); acknowledgement = document.createElement('input'); acknowledgement.type = 'checkbox';
+            label.append(acknowledgement, document.createTextNode(' Bu ürünleri tek tek inceledim; marka uyarısına rağmen fiyatlarını güncellemeyi onaylıyorum.'));
+            document.getElementById('ppm-modal-summary').append(warning, label);
+            acknowledgement.addEventListener('change', () => { applyButton.disabled = !acknowledgement.checked; });
+        }
         modal.querySelector('[data-ppm-close]').onclick = () => { modal.hidden = true; };
         document.getElementById('ppm-confirm-apply').onclick = async (event) => {
+            if (riskRows.length && !acknowledgement.checked) return;
+            const brand_reviews = Object.fromEntries(riskRows.map(row => [row.dataset.id, row.dataset.brandStatus]));
             event.currentTarget.disabled = true;
-            try { const result = await api(`sessions/${config.sessionId}/apply`, { method: 'POST', body: JSON.stringify({ row_ids: selected.map((box) => Number(box.closest('tr').dataset.id)) }) }); modal.hidden = true; notice(`${result.success} ürün güncellendi, ${result.failure} ürün başarısız oldu.`, result.failure ? 'warning' : 'success'); }
+            try { const result = await api(`sessions/${config.sessionId}/apply`, { method: 'POST', body: JSON.stringify({ brand_reviews, row_ids: selected.map((box) => Number(box.closest('tr').dataset.id)) }) }); modal.hidden = true; notice(`${result.success} ürün güncellendi, ${result.failure} ürün başarısız oldu.`, result.failure ? 'warning' : 'success'); }
             catch (error) { notice(error.message, 'error'); } finally { event.currentTarget.disabled = false; }
         };
     }

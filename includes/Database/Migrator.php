@@ -5,7 +5,7 @@ namespace ProductPriceManager\Database;
 defined( 'ABSPATH' ) || exit;
 
 final class Migrator {
-    private const VERSION = '1.0.0';
+    private const VERSION = '1.1.0';
 
     public static function activate(): void {
         self::migrate();
@@ -32,6 +32,7 @@ final class Migrator {
             user_id bigint(20) unsigned NOT NULL,
             profile_id varchar(100) NOT NULL,
             manufacturer varchar(100) NOT NULL,
+            matching_mode varchar(20) NOT NULL DEFAULT 'sku',
             source_filename varchar(255) NOT NULL,
             source_hash char(64) NOT NULL,
             source_date date NULL,
@@ -56,6 +57,7 @@ final class Migrator {
             product_id bigint(20) unsigned NULL,
             product_name text NULL,
             product_brand varchar(191) NULL,
+            brand_status varchar(20) NOT NULL DEFAULT 'unknown',
             product_type varchar(30) NULL,
             current_regular decimal(20,6) NULL,
             current_sale decimal(20,6) NULL,
@@ -125,4 +127,3 @@ final class Migrator {
         update_option( 'ppm_db_version', self::VERSION, false );
     }
 }
-

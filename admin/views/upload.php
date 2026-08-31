@@ -6,6 +6,12 @@
     <div id="ppm-notices" aria-live="polite"></div>
     <form id="ppm-upload-form" class="ppm-card">
         <table class="form-table" role="presentation">
+            <tr><th>Eşleştirme yöntemi</th><td><fieldset>
+                <label><input type="radio" name="ppm-matching-mode" value="brand" checked> Seçili marka içinde SKU eşleştirme — önerilen</label>
+                <p class="description">Yalnızca seçtiğiniz markanın ürünlerinde arar. Daha dar kapsamlıdır ve genellikle daha hızlıdır; marka bilgisi boş veya farklı atanmış ürünleri bulamaz.</p><br>
+                <label><input type="radio" name="ppm-matching-mode" value="sku"> Tüm ürünlerde SKU eşleştirme</label>
+                <p class="description">Tüm katalogda kesin ürün koduyla arar; daha uzun sürebilir. Marka farklı veya boş olanları da gösterir. SKU eşleşmesi tek başına ürünün doğruluğunu garanti etmez; bu satırlar ayrıca incelenmelidir.</p>
+            </fieldset></td></tr>
             <tr><th><label for="ppm-brand">Marka seçin</label></th><td><select id="ppm-brand" required><option value="">Marka seçin…</option><?php $brands = array_unique( array_map( static fn( $profile ) => $profile->manufacturer(), $this->profiles->all() ) ); sort( $brands ); foreach ( $brands as $brand ) : if ( 'Diğer' === $brand ) { continue; } ?><option value="<?php echo esc_attr( $brand ); ?>"><?php echo esc_html( $brand ); ?></option><?php endforeach; ?></select><p class="description">Her marka bir kez listelenir; uygun şablonu sistem bulur.</p></td></tr>
             <tr><th><label for="ppm-file">Markanın fiyat dosyasını seçin</label></th><td><input id="ppm-file" type="file" accept=".xlsx,.xls,.csv,.pdf" required><p class="description">XLSX, XLS ve CSV şablonları otomatik tanınır. PDF ayrıştırma desteği henüz etkin değildir. En fazla 60.000 ayrıştırılmış satır.</p></td></tr>
             <tr><th><label for="ppm-source-date">Liste tarihi</label></th><td><input id="ppm-source-date" type="date"></td></tr>

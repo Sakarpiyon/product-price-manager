@@ -8,7 +8,7 @@ final class CatalogRows {
         if ( is_wp_error( $terms ) ) { return array(); }
         $brand_ids = array();
         foreach ( $terms as $term ) {
-            if ( 0 === strcasecmp( trim( $term->name ), $manufacturer ) ) { $brand_ids[] = $term->term_id; }
+            if ( 'matched' === BrandPolicy::classify( array( $term->name ), $manufacturer ) ) { $brand_ids[] = $term->term_id; }
         }
         if ( ! $brand_ids ) { return array(); }
         $present = array_fill_keys( array_column( $rows, 'sku' ), true );

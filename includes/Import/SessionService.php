@@ -22,6 +22,9 @@ final class SessionService {
         $source_rows  = is_array( $input['rows'] ?? null ) ? $input['rows'] : array();
         $source_date  = $this->valid_date( $input['source_date'] ?? '' );
         $rates        = $this->sanitize_rates( $input['exchange_rates'] ?? array() );
+        $mode = $input['matching_mode'] ?? 'brand';
+        if ( ! in_array( $mode, array( 'brand', 'sku' ), true ) ) { throw new RuntimeException( 'Geçersiz eşleştirme yöntemi.' ); }
+        $this->lookup->scope( $mode, $profile->manufacturer() );
 
         if ( '' === $filename || ! preg_match( '/^[a-f0-9]{64}$/', $hash ) ) {
             throw new RuntimeException( 'Dosya adı veya özeti geçersiz.' );
@@ -35,6 +38,7 @@ final class SessionService {
             $wpdb->prefix . 'ppm_sessions',
             array(
                 'user_id' => $user_id, 'profile_id' => $profile->id(), 'manufacturer' => $profile->manufacturer(),
+                'matching_mode' => $mode,
                 'source_filename' => $filename, 'source_hash' => $hash, 'source_date' => $source_date ?: null,
                 'exchange_rates' => wp_json_encode( $rates ), 'status' => 'processing', 'total_rows' => count( $source_rows ),
                 'created_at' => $now, 'updated_at' => $now,
@@ -71,6 +75,9 @@ final class SessionService {
             $rows = array_merge( $rows, ( new \ProductPriceManager\WooCommerce\CatalogRows() )->missing( $rows, $session['manufacturer'] ) );
         }
         foreach ( $rows as &$row ) {
+            if ( ! isset( $row['brand_status'] ) || 'unknown' === $row['brand_status'] ) {
+                $row['brand_status'] = $row['product_id'] ? \ProductPriceManager\WooCommerce\BrandPolicy::classify( explode( ', ', $row['product_brand'] ?? '' ), $session['manufacturer'] ) : 'none';
+            }
             $row['image'] = $row['product_id'] ? ( wp_get_attachment_image_url( get_post_thumbnail_id( (int) $row['product_id'] ), 'woocommerce_thumbnail' ) ?: wc_placeholder_img_src( 'woocommerce_thumbnail' ) ) : '';
             $row['preview'] = null;
             if ( $row['product_id'] ) {
@@ -88,8 +95,20 @@ final class SessionService {
         }
         $session['exchange_rates'] = json_decode( $session['exchange_rates'] ?: '{}', true );
         $session['rows'] = $rows;
+        $session['can_expand'] = 'brand' === $session['matching_mode'] && ! array_filter( $rows, static fn( $row ) => $row['product_id'] && 'live_unmatched' !== $row['status'] );
         $session['read_only'] = 'completed' === $session['status'] || 'processing' === $session['status'];
         return $session;
+    }
+
+    public function expand( int $session_id, int $user_id ): array {
+        $session = $this->get( $session_id, $user_id );
+        if ( $session['read_only'] || ! $session['can_expand'] ) { throw new RuntimeException( 'Bu oturum için arama genişletilemez.' ); }
+        $rows = array();
+        foreach ( $session['rows'] as $row ) {
+            if ( 'live_unmatched' === $row['status'] ) { continue; }
+            $rows[] = array( 'source_row' => $row['source_row'], 'sku' => $row['sku'], 'name' => $row['source_name'], 'price' => $row['source_price'], 'currency' => $row['currency'] );
+        }
+        return $this->create( array( 'profile_id' => $session['profile_id'], 'filename' => $session['source_filename'], 'file_hash' => $session['source_hash'], 'source_date' => $session['source_date'] ?? '', 'exchange_rates' => $session['exchange_rates'], 'matching_mode' => 'sku', 'rows' => $rows ), $user_id );
     }
 
     public function complete( int $session_id, int $user_id ): array {
@@ -120,6 +139,7 @@ final class SessionService {
         $eligible   = 0;
         $product    = '' !== $sku ? $this->lookup->by_sku( $sku ) : null;
         $price      = ValueNormalizer::price( $price_raw );
+        $brand_status = $product ? \ProductPriceManager\WooCommerce\BrandPolicy::classify( $product['brand_names'], $manufacturer ) : 'none';
 
         if ( '' === $sku ) { $status = 'invalid'; $message = 'Kaynak SKU boş.'; }
         elseif ( ( $sku_counts[ $sku ] ?? 0 ) > 1 ) { $status = 'duplicate'; $message = 'Kaynak dosyada yinelenen SKU var; çakışan satırların hiçbiri güncellenemez.'; }
@@ -129,8 +149,7 @@ final class SessionService {
             if ( $product ) {
                 if ( $product['sku'] !== $sku ) { $status = 'review'; $message = 'Canlı katalogdaki SKU büyük/küçük harf dahil birebir uyuşmuyor.'; }
                 elseif ( 'simple' !== $product['type'] ) { $status = 'unsupported'; $message = 'V1 yalnızca basit ürünleri destekler.'; }
-                elseif ( $product['brand'] && false === mb_stripos( $product['brand'], strtok( $manufacturer, ' ' ) ) ) { $status = 'review'; $message = 'Ürün markası seçilen kaynakla uyuşmuyor.'; }
-                else { $status = 'matched'; $message = ''; $eligible = 1; }
+                else { $status = 'matched'; $message = 'matched' === $brand_status ? '' : 'Marka farklı veya boş. Yalnızca tek tek seçilip son onayda marka uyarısı kabul edilirse güncellenebilir.'; $eligible = 1; }
             }
         }
 
@@ -142,6 +161,7 @@ final class SessionService {
             'source_row' => $source_row, 'sku' => $sku, 'source_name' => $name, 'source_price' => $price,
             'currency' => $currency ?? '', 'product_id' => $product['id'] ?? null, 'product_name' => $product['name'] ?? null,
             'product_brand' => $product['brand'] ?? null, 'product_type' => $product['type'] ?? null,
+            'brand_status' => $brand_status,
             'current_regular' => $product['regular_price'] ?? null, 'current_sale' => $product['sale_price'] ?? null,
             'proposed_regular' => $proposed, 'proposed_sale' => $product['sale_price'] ?? 0,
             'eligible' => $eligible, 'selected' => 0, 'status' => $status, 'validation_message' => $message,
