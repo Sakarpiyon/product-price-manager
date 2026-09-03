@@ -12,6 +12,14 @@
 
     function parsePrice(raw) {
         let text = String(raw || '').replace(/[^0-9.,]/g, '');
+        let match = /^(\d{1,3}(?:\.\d{3})+)[.,]?00[06]?$/.exec(text);
+        if (match) return Number(match[1].replace(/\./g, ''));
+        match = /^(\d+)[.,]?00[06]$/.exec(text);
+        if (match) return Number(match[1]);
+        match = /^(\d{1,3}(?:\.\d{3})+)\.(\d{2})[06]$/.exec(text);
+        if (match) return Number(`${match[1].replace(/\./g, '')}.${match[2]}`);
+        match = /^(\d+)\.(\d{2})[06]$/.exec(text);
+        if (match) return Number(`${match[1]}.${match[2]}`);
         const grouped = /^(\d{1,3}(?:\.\d{3})+)\.(\d{2})\d?$/.exec(text);
         if (grouped) text = `${grouped[1].replace(/\./g, '')},${grouped[2]}`;
         const noisy = /^(\d+(?:\.\d{3})*)[.,](\d{2})\d$/.exec(text);
@@ -59,11 +67,19 @@
             if (group && !/ANMA\s*KESITI/.test(text)) headings.push({group, top:line.top, left:line.left});
         });
 
+        const headers = lines.filter(line => /A[NM]+A\s*KESITI/.test(core.fold(line.text).replace(/\s+/g, '')));
+        const sections = headers.map((header, index) => {
+            const heading = headings.filter(item => item.top < header.top && header.top - item.top < 220).sort((a,b) => b.top - a.top)[0];
+            return heading ? {group:heading.group, start:header.top, end:headers[index + 1]?.top ?? Infinity} : null;
+        }).filter(Boolean);
+
         const previous = {'SIAF':-1, 'SIAF GL':-1};
         const previousPrice = {'SIAF':0, 'SIAF GL':0};
+        const previousCore = new Map();
         lines.forEach((line, lineIndex) => {
-            const heading = headings.filter(item => item.top < line.top && Math.abs(item.left - line.left) < column.width * 0.30).sort((a,b) => b.top - a.top)[0];
-            if (!heading || heading.group === 'OTHER') return;
+            const section = sections.find(item => item.start < line.top && line.top < item.end);
+            if (!section || section.group === 'OTHER') return;
+            const heading = {group:section.group};
             const text = line.text.replace(/\s+/g, ' ');
             let sku = ''; let amount = null; let priceWord = null;
 
@@ -80,14 +96,20 @@
                 previous[heading.group] = sizeValue; previousPrice[heading.group] = amount;
                 sku = heading.group === 'SIAF GL' ? `${size} mm2 SIAF GL` : `${size} SIAF`;
             } else if (heading.group === 'SIMH') {
-                const cable = /(\d{1,2})\s*[xX×]\s*(\d+(?:[.,]\d+)?)\s*mm/i.exec(text);
+                const cable = /([—-]?\s*\d{1,2})\s*[xX×]\s*(\d+(?:[.,]\d+)?)[iIlL]?\s*mm/i.exec(text);
                 if (!cable) return;
+                const priorCore = previousCore.get(section) || 0;
+                const damagedPrefix = /^[—-]/.test(cable[1].trim());
+                let cores = Number(cable[1].replace(/[^0-9]/g, ''));
+                if (damagedPrefix && priorCore >= 10 && cores < priorCore) cores += 20;
+                if (!cores || cores < priorCore) return;
                 const numericWords = line.words.filter(word => /\d/.test(word.text)).sort((a,b) => a.left - b.left);
                 priceWord = numericWords[numericWords.length - 1];
                 if (!priceWord) return;
                 amount = parsePrice(priceWord.text);
                 if (amount === null) return;
-                sku = `${Number(cable[1])}x${formatSection(cable[2])}mm2 SIMH`;
+                previousCore.set(section, cores);
+                sku = `${cores}x${formatSection(cable[2])}mm2 SIMH`;
             }
 
             if (!sku || amount === null || amount < 1 || seen.has(sku)) return;

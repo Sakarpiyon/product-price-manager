@@ -17,12 +17,14 @@ assert.equal(kondas[0].sku,'YG12D01X0'); assert.equal(kondas[0].price,1735);
 
 const famel = famelAdapter.parse([{width:1000,height:1400,words:[
   word('SİAF GL',20,100,90), word('(SİLİKON + CAM İPLİK)',115,100,180),
+  word('Anma Kesiti',30,125,100),
   word('95 mm.',30,150,70), word('4.915.00₺',170,150,80), word('5.340.00₺',260,150,80)
 ]}]);
 assert.equal(famel[0].sku,'95 mm2 SIAF GL'); assert.equal(famel[0].price,4915);
 
 const famelSimh = famelAdapter.parse([{width:1000,height:1400,words:[
   word('SİMH',20,100,65), word('(Çok Telli Çok Damarlı)',90,100,190),
+  word('Anma Kesiti',30,125,100),
   word('7 x 0.75 mm.',30,150,100), word('301.50₺',170,150,75)
 ]}]);
 assert.equal(famelSimh[0].sku,'7x0,75mm2 SIMH'); assert.equal(famelSimh[0].price,301.5);
@@ -30,15 +32,18 @@ assert.equal(famelSimh[0].sku,'7x0,75mm2 SIMH'); assert.equal(famelSimh[0].price
 const simhFamily = famelAdapter.parse([{width:1000,height:1400,words:[
   word('SİMH',20,100,65), word('(Çok Telli Çok Damarlı)',90,100,190),
   word('SİLİKON KABLO',35,120,130),
-  word('8 x 1.50 mm.',30,150,100), word('634.00₺',170,150,75),
+  word('Anma Kesiti',30,135,100),
+  word('8 x 1.50 mm.',30,150,100), word('634.006',170,150,75),
   word('8 x 2.50 mm.',30,170,100), word('980.00₺',170,170,75),
-  word('10 x 1 mm.',30,190,100), word('614.00₺',170,190,75),
+  word('10x1imm.',30,190,100), word('614006',170,190,75),
   word('10 x 1.5 mm.',30,210,100), word('840.00₺',170,210,75),
-  word('10 x 2.5 mm.',30,230,100), word('1.214.00₺',170,230,75),
+  word('10 x 2.5 mm.',30,230,100), word('1.214000',170,230,75),
   word('12 x 1.5 mm.',30,250,100), word('983.00₺',170,250,75),
   word('16 x 1 mm.',30,270,100), word('932.00₺',170,270,75),
-  word('16 x 1.5 mm.',30,290,100), word('1.254.00₺',170,290,75),
-  word('25 x 1.5 mm.',30,310,100), word('2.100.00₺',170,310,75)
+  word('16 x 1.5 mm.',30,290,100), word('1.254.006',170,290,75),
+  word('—5x1.5mm.',30,310,100), word('2100006',170,310,75),
+  word('Anma Kesiti',30,340,100),
+  word('2 x 1 mm.',30,365,100), word('86.006',170,365,75)
 ]}]);
 assert.deepEqual(simhFamily.map(row => [row.sku,row.price]), [
   ['8x1,5mm2 SIMH',634],['8x2,5mm2 SIMH',980],['10x1mm2 SIMH',614],
