@@ -78,7 +78,10 @@ final class ProductLookup {
     private static function canonical_sku( string $sku ): string {
         $sku = mb_strtoupper( trim( $sku ), 'UTF-8' );
         $sku = strtr( $sku, array( 'İ'=>'I', 'Ş'=>'S', 'Ğ'=>'G', 'Ü'=>'U', 'Ö'=>'O', 'Ç'=>'C', '²'=>'2' ) );
-        return preg_replace( '/[^A-Z0-9]+/', '', $sku ) ?: '';
+        $canonical = preg_replace( '/[^A-Z0-9]+/', '', $sku ) ?: '';
+        // FAMEL/ELCAB live NMH SKUs omit the optional square-millimetre marker
+        // used by the PDF parser (for example 5x2,5mm2 NMH vs 5x2,5 NMH).
+        return preg_replace( '/^(\d{1,2}X\d{1,3})MM2(NMH)$/', '$1$2', $canonical ) ?: $canonical;
     }
 
     private static function confusion_sku( string $sku ): string {

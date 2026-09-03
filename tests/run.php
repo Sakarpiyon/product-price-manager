@@ -18,6 +18,16 @@ $assert( null === ValueNormalizer::price( 'bedelsiz' ), 'Geçersiz fiyat sessizc
 $assert( 'EUR' === ValueNormalizer::currency( 'eur' ), 'EUR normalize edilmedi.' );
 $assert( null === ValueNormalizer::currency( 'GBP' ), 'Desteklenmeyen para birimi reddedilmedi.' );
 
+$canonical_sku = new ReflectionMethod( \ProductPriceManager\WooCommerce\ProductLookup::class, 'canonical_sku' );
+$assert(
+    $canonical_sku->invoke( null, '5x2,5mm2 NMH' ) === $canonical_sku->invoke( null, '5x2,5 NMH' ),
+    'NMH kablo SKU birim farkı eşdeğer kabul edilmedi.'
+);
+$assert(
+    $canonical_sku->invoke( null, 'ABC-mm2-NMH' ) !== $canonical_sku->invoke( null, 'ABC-NMH' ),
+    'NMH dışındaki genel SKU biçimleri gereğinden fazla gevşetildi.'
+);
+
 $registry = new Registry();
 $ids = array_map( static fn( $profile ) => $profile->id(), $registry->all() );
 foreach ( array( 'schneider-low-voltage-xlsx', 'schneider-industrial-xlsx', 'schneider-main-xlsx', 'emas-xlsx', 'entes-xlsx', 'siemens-xlsx' ) as $id ) {
@@ -31,4 +41,3 @@ if ( $failures ) {
 }
 
 echo 'Tüm çekirdek testleri başarılı.' . PHP_EOL;
-
