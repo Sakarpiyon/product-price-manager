@@ -23,6 +23,10 @@ const fixtures=[
   assert.ok(result.rows.every(row=>row.sku&&Number.isFinite(row.price)&&row.price>=0&&['TRY','EUR','USD'].includes(row.currency)));
   const knownMatches=result.rows.filter(row=>row.sku.includes(knownSku.slice(0,6))).slice(0,10);
   assert.ok(result.rows.some(row=>row.sku===knownSku&&row.price===knownPrice&&row.currency===knownCurrency),`${name}: bilinen ${knownSku} satırı doğru okunmadı; adaylar=${JSON.stringify(knownMatches)}`);
+  if(manufacturer==='Telemecanique Sensors'){
+   const accessoryPrices={ZCKJ1:53,ZCKJ5:50.6,ZCKM1:50.3,ZCKM5:38.6,ZCKD02:27.9,ZCKD05:21.7,ZCKD06:27.9,ZCKD08:18.3,XUK5APANL2:114.6};
+   for(const [sku,price] of Object.entries(accessoryPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='EUR'),`${name}: aksesuar ${sku} doğru okunmadı`);
+  }
   console.log(`PASS: ${name} -> ${manufacturer}, ${result.rows.length} satır, ${result.pages} sayfa.`);
  }
  const imageBuffer=fs.readFileSync(path.join(sourceDir,'famel 2026_2.pdf'));
