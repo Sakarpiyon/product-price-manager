@@ -1,7 +1,9 @@
 const assert = require('node:assert/strict');
 const parser = require('../assets/dist/ocr-parser.js');
+const pdfParser = require('../assets/dist/pdf-parser.js');
 const metopAdapter = require('../assets/dist/parsers/ocr/metop.js');
 const kondasAdapter = require('../assets/dist/parsers/ocr/kondas.js');
+const kondasPdfAdapter = require('../assets/dist/parsers/pdf/kondas.js');
 const famelAdapter = require('../assets/dist/parsers/ocr/famel-elcab.js');
 const word = (text,left,top,width=35,height=12) => ({text,left,top,width,height,confidence:90,block:1,paragraph:1,line:1});
 
@@ -14,6 +16,17 @@ const kondas = kondasAdapter.parse([{width:1000,height:1400,words:[
   word('YG12D01X0',400,100,80), word('100',500,100), word('1.735,00',600,100,60), word('6',700,100)
 ]}]);
 assert.equal(kondas[0].sku,'YG12D01X0'); assert.equal(kondas[0].price,1735);
+assert.equal(kondasAdapter.detect('NISAN 2026 FIYAT LISTESI EKONJAS URUN KODU BIRIM FIYAT TL'),true);
+assert.equal(kondasAdapter.detect('URUN KODU Y412M01X0 KAPASITE BIRIM FIYAT TL'),true);
+assert.equal(kondasAdapter.detect('GENEL URUN KODU VE BIRIM FIYAT LISTESI'),false);
+const kondasPdf = kondasPdfAdapter.parse([
+  {page:1,line:0,text:'10 30 Y412M01X0 602 3850,00 4'},
+  {page:2,line:1,text:'0,5 1,5 Z412M01B0 30 630,00 12'},
+  {page:3,line:2,text:'100 121,2 X41512DI00 18850,00 3'}
+]);
+assert.deepEqual(kondasPdf.map(row=>[row.sku,row.price]),[
+  ['Y412M01X0',3850],['Z412M01B0',630],['X41512DI00',18850]
+]);
 
 const famel = famelAdapter.parse([{width:1000,height:1400,words:[
   word('SİAF GL',20,100,90), word('(SİLİKON + CAM İPLİK)',115,100,180),

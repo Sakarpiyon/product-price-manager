@@ -28,7 +28,7 @@ final class Admin {
         wp_enqueue_style( 'ppm-ocr', PPM_URL . 'assets/dist/ocr.css', array( 'ppm-admin' ), (string) filemtime( PPM_DIR . 'assets/dist/ocr.css' ) );
         wp_enqueue_script( 'ppm-xlsx', PPM_URL . 'assets/vendor/xlsx.full.min.js', array(), '0.18.5', true );
         wp_enqueue_script( 'ppm-pdf-parser', PPM_URL . 'assets/dist/pdf-parser.js', array(), (string) filemtime( PPM_DIR . 'assets/dist/pdf-parser.js' ), true );
-        $pdf_adapters = array( 'telemecanique', 'mutlusan', 'entes', 'siemens', 'emas' );
+        $pdf_adapters = array( 'telemecanique', 'mutlusan', 'entes', 'siemens', 'emas', 'kondas' );
         $pdf_handles = array();
         foreach ( $pdf_adapters as $adapter ) {
             $handle = 'ppm-pdf-' . $adapter;
