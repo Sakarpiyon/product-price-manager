@@ -78,10 +78,18 @@ final class ProductLookup {
     private static function canonical_sku( string $sku ): string {
         $sku = mb_strtoupper( trim( $sku ), 'UTF-8' );
         $sku = strtr( $sku, array( 'İ'=>'I', 'Ş'=>'S', 'Ğ'=>'G', 'Ü'=>'U', 'Ö'=>'O', 'Ç'=>'C', '²'=>'2' ) );
+        if ( preg_match( '/^(\d+(?:[.,]\d+)?)\s*(?:MM2)?\s*(SIAF(?:\s*GL)?)$/', $sku, $match ) ) {
+            $size = rtrim( rtrim( number_format( (float) str_replace( ',', '.', $match[1] ), 3, '.', '' ), '0' ), '.' );
+            return str_replace( '.', 'D', $size ) . str_replace( ' ', '', $match[2] );
+        }
+        if ( preg_match( '/^(\d{1,2})\s*X\s*(\d+(?:[.,]\d+)?)\s*(?:MM2)?\s*(NMH|SIMH)$/', $sku, $match ) ) {
+            $section = rtrim( rtrim( number_format( (float) str_replace( ',', '.', $match[2] ), 3, '.', '' ), '0' ), '.' );
+            return (int) $match[1] . 'X' . str_replace( '.', 'D', $section ) . $match[3];
+        }
         $canonical = preg_replace( '/[^A-Z0-9]+/', '', $sku ) ?: '';
         // FAMEL/ELCAB live NMH SKUs omit the optional square-millimetre marker
         // used by the PDF parser (for example 5x2,5mm2 NMH vs 5x2,5 NMH).
-        return preg_replace( '/^(\d{1,2}X\d{1,3})MM2(NMH)$/', '$1$2', $canonical ) ?: $canonical;
+        return $canonical;
     }
 
     private static function confusion_sku( string $sku ): string {

@@ -4,8 +4,10 @@
     core.register(adapter);
     if (typeof module !== 'undefined' && module.exports) module.exports = adapter;
 })(typeof window !== 'undefined' ? window : this, core => {
-    const SIAF_GL_SIZES = [0.35,0.5,0.75,1,1.5,2.5,4,6,10,16,25,35,50,70,95];
+    const SIAF_SIZES = [0.35,0.5,0.75,1,1.5,2.5,4,6,10,16,25,35,50,70,95];
+    const SIAF_GL_SIZES = SIAF_SIZES;
     const NMH_SIZES = ['2x0,75','2x1','2x1,5','2x2,5','3x0,75','3x1','3x1,5','3x2,5','4x0,75','4x1','4x1,5','4x2,5','4x4','5x1,5','5x2,5'];
+    const SIMH4_SIZES = ['4x0,5','4x0,75','4x1','4x1,5','4x2,5','4x4','4x6','4x10','4x16'];
     function formatSection(raw) {
         const value = core.numeric(raw);
         if (value === null) return '';
@@ -76,7 +78,12 @@
                 width: source[0].regionWidth,
                 height: page.height,
                 regionIndex,
-                words: source.map(word => ({...word, left:word.left - left})).concat(injected.map(word => ({...word, left:word.left - left})))
+                regionTop: source[0].regionTop || 0,
+                forcedGroup: source[0].regionGroup || '',
+                regionLeft:left,
+                fullWords:page.fullWords || [],
+                words: source.map(word => ({...word, left:word.left - left}))
+                    .concat(injected.map(word => ({...word, left:word.left - left})))
             };
         });
     }
@@ -84,13 +91,14 @@
     function parseColumn(column, pageIndex, output, seen) {
         const lines = core.linesFromWords(column.words);
         const headings = [];
-        lines.forEach(line => {
+        if (column.forcedGroup) headings.push({group:column.forcedGroup, top:column.regionTop - 1, left:0});
+        else lines.forEach(line => {
             const text = core.fold(line.text);
             let group = '';
             if (/SIAF\s*GL/.test(text)) group = 'SIAF GL';
             else if (/SIAF/.test(text) && !/GL/.test(text)) group = 'SIAF';
             else if (/(?:KAUCUK.*NMH|NMH.*KAUCUK)/.test(text)) group = 'NMH';
-            else if (/SIMH/.test(text)) group = 'SIMH';
+            else if (/SIMH|SILIKON\s*KABLO/.test(text)) group = 'SIMH';
             else if (/BUJI|KAYNAK|KAUCUK|MAKARON/.test(text)) group = 'OTHER';
             if (group && !/ANMA\s*KESITI/.test(text)) headings.push({group, top:line.top, left:line.left});
         });
@@ -111,6 +119,8 @@
         const previousPrice = {'SIAF':0, 'SIAF GL':0};
         const previousCore = new Map();
         const previousNmhIndex = new Map();
+        const previousSimh4Index = new Map();
+        const fixedSiafObserved = [];
         lines.forEach((line, lineIndex) => {
             const section = sections.find(item => item.start < line.top && line.top < item.end);
             if (!section || section.group === 'OTHER') return;
@@ -121,17 +131,22 @@
             if (heading.group === 'SIAF GL' || heading.group === 'SIAF') {
                 const numericWords = line.words.filter(word => /\d/.test(word.text)).sort((a,b) => a.left - b.left);
                 let sizeValue = parseSection(text, previous[heading.group]);
-                const inferred = sizeValue === null && heading.group === 'SIAF GL' && numericWords.length >= 2;
-                if (inferred) sizeValue = SIAF_GL_SIZES.find(value => value > previous[heading.group]) ?? null;
+                const sizes = heading.group === 'SIAF GL' ? SIAF_GL_SIZES : SIAF_SIZES;
+                const inferred = sizeValue === null && numericWords.length >= 2;
+                if (inferred) sizeValue = sizes.find(value => value > previous[heading.group]) ?? null;
                 if (sizeValue === null) return;
                 priceWord = numericWords[inferred ? 0 : 1];
-                if (inferred && priceWord && priceWord.left < column.width * 0.42) return;
+                const inferredPriceBoundary = column.forcedGroup === heading.group ? 0.20 : 0.42;
+                if (inferred && priceWord && priceWord.left < column.width * inferredPriceBoundary) return;
                 if (!priceWord) return;
                 amount = parsePrice(priceWord.text);
                 const size = formatSection(sizeValue);
                 if (amount === null || amount <= previousPrice[heading.group]) return;
                 if (previousPrice[heading.group] && amount > previousPrice[heading.group] * Math.max(4, sizeValue / Math.max(previous[heading.group], 0.01) * 3)) return;
                 previous[heading.group] = sizeValue; previousPrice[heading.group] = amount;
+                if (column.forcedGroup === 'SIAF') {
+                    fixedSiafObserved.push({index:SIAF_SIZES.indexOf(sizeValue), top:line.top, priceLeft:priceWord.left + column.regionLeft});
+                }
                 sku = heading.group === 'SIAF GL' ? `${size} mm2 SIAF GL` : `${size} SIAF`;
             } else if (heading.group === 'SIMH' || heading.group === 'NMH') {
                 const cable = /([—-]?\s*\d{1,2})\s*[xX×]\s*(\d+(?:[.,]\d+)?)[iIlL]?\s*mm/i.exec(text);
@@ -149,6 +164,14 @@
                     if (index <= priorIndex || index >= NMH_SIZES.length) return;
                     previousNmhIndex.set(section, index);
                     sku = `${NMH_SIZES[index]}mm2 NMH`;
+                } else if (column.forcedGroup === 'SIMH') {
+                    const parsedKey = cable ? `${Number(cable[1].replace(/[^0-9]/g, ''))}x${formatCableSection(cable[2])}` : '';
+                    let index = SIMH4_SIZES.indexOf(parsedKey);
+                    const priorIndex = previousSimh4Index.get(section) ?? -1;
+                    if (index < 0 && numericWords.length && priceWord.left >= column.width * 0.42) index = priorIndex + 1;
+                    if (index <= priorIndex || index >= SIMH4_SIZES.length) return;
+                    previousSimh4Index.set(section, index);
+                    sku = `${SIMH4_SIZES[index]}mm2 SIMH`;
                 } else {
                     if (!cable) return;
                     const priorCore = previousCore.get(section) || 0;
@@ -169,13 +192,43 @@
                 ocr_confidence:Math.max(0, Math.min(100, priceWord ? priceWord.confidence : 0))
             });
         });
+
+        if (column.forcedGroup === 'SIAF' && fixedSiafObserved.length >= 6 && column.fullWords.length) {
+            const median = values => values.slice().sort((a,b) => a-b)[Math.floor(values.length / 2)];
+            const ordered = fixedSiafObserved.filter(item => item.index >= 0).sort((a,b) => a.index-b.index);
+            const steps = [];
+            for (let index=1; index<ordered.length; index++) {
+                const distance = ordered[index].index - ordered[index-1].index;
+                if (distance > 0) steps.push((ordered[index].top - ordered[index-1].top) / distance);
+            }
+            const step = median(steps.filter(value => value > 10 && value < 80));
+            const base = step ? median(ordered.map(item => item.top - item.index * step)) : null;
+            const priceLeft = median(ordered.map(item => item.priceLeft));
+            if (base !== null && priceLeft !== undefined) {
+                SIAF_SIZES.forEach((size, index) => {
+                    const sku = `${formatSection(size)} SIAF`;
+                    if (seen.has(sku) || ordered.some(item => item.index === index)) return;
+                    const expectedTop = base + index * step;
+                    const candidates = column.fullWords.filter(word => Math.abs(word.top - expectedTop) <= Math.max(14, step * 0.42)
+                        && Math.abs(word.left - priceLeft) <= 110 && /\d/.test(word.text))
+                        .map(word => ({word, amount:parsePrice(word.text)})).filter(item => item.amount !== null && item.amount >= 1)
+                        .sort((a,b) => Math.abs(a.word.left-priceLeft)-Math.abs(b.word.left-priceLeft));
+                    if (!candidates.length) return;
+                    const item = candidates[0];
+                    seen.add(sku);
+                    output.push({source_row:(pageIndex+1)*10000+(column.regionIndex||0)*1000+900+index,sku,name:'FAMEL SIAF',price:item.amount,currency:'TRY',ocr_confidence:Math.max(0,Math.min(100,item.word.confidence||0))});
+                });
+            }
+        }
     }
 
     return {
         id:'famel-elcab-ocr-pdf',
         regions:[
-            {left:0.01,width:0.34,top:0.40,height:0.42},
-            {left:0.69,width:0.27,top:0.48,height:0.34},
+            {left:0.01,width:0.34,top:0.14,height:0.35,group:'SIAF'},
+            {left:0.01,width:0.34,top:0.40,height:0.42,group:'SIAF GL'},
+            {left:0.34,width:0.31,top:0.47,height:0.32,group:'SIMH'},
+            {left:0.69,width:0.27,top:0.48,height:0.34,group:'NMH'},
             {left:0,width:0.36},{left:0.32,width:0.36},{left:0.64,width:0.36}
         ],
         detect:text => text.includes('FAMEL'),

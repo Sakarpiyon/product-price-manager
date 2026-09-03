@@ -27,6 +27,10 @@ $assert(
     $canonical_sku->invoke( null, 'ABC-mm2-NMH' ) !== $canonical_sku->invoke( null, 'ABC-NMH' ),
     'NMH dışındaki genel SKU biçimleri gereğinden fazla gevşetildi.'
 );
+$assert( $canonical_sku->invoke( null, '35 SIAF' ) === $canonical_sku->invoke( null, '35 mm2 SİAF' ), 'SİAF mm2 birim farkı eşleştirilmedi.' );
+$assert( $canonical_sku->invoke( null, '0,5 SIAF' ) === $canonical_sku->invoke( null, '0,50 SIAF' ), 'SİAF ondalık yazım farkı eşleştirilmedi.' );
+$assert( $canonical_sku->invoke( null, '2,5 SIAF' ) !== $canonical_sku->invoke( null, '25 SIAF' ), 'Ondalıklı ve tam sayı SİAF kesitleri çakıştı.' );
+$assert( $canonical_sku->invoke( null, '4x0,5mm2 SIMH' ) === $canonical_sku->invoke( null, '4x0,50 mm2 SIMH' ), 'SİMH ondalık yazım farkı eşleştirilmedi.' );
 
 $registry = new Registry();
 $ids = array_map( static fn( $profile ) => $profile->id(), $registry->all() );

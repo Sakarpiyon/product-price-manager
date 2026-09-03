@@ -39,6 +39,17 @@ const famelSimh = famelAdapter.parse([{width:1000,height:1400,words:[
 ]}]);
 assert.equal(famelSimh[0].sku,'7x0,75mm2 SIMH'); assert.equal(famelSimh[0].price,301.5);
 
+const famelSimhFallbackHeading = famelAdapter.parse([{width:1000,height:1400,words:[
+  word('SİLİKON KABLO',20,100,140), word('Anma Kesiti',30,125,100),
+  word('4 x 0.75 mm.',30,150,110), word('192.00₺',170,150,75),
+  word('4 x 1 mm.',30,170,100), word('243.00₺',170,170,75),
+  word('4 x 1.5 mm.',30,190,100), word('318.50₺',170,190,75),
+  word('4 x 2.5 mm.',30,210,100), word('479.50₺',170,210,75)
+]}]);
+assert.deepEqual(famelSimhFallbackHeading.map(row => [row.sku,row.price]), [
+  ['4x0,75mm2 SIMH',192],['4x1mm2 SIMH',243],['4x1,5mm2 SIMH',318.5],['4x2,5mm2 SIMH',479.5]
+]);
+
 const simhFamily = famelAdapter.parse([{width:1000,height:1400,words:[
   word('SİMH',20,100,65), word('(Çok Telli Çok Damarlı)',90,100,190),
   word('SİLİKON KABLO',35,120,130),
