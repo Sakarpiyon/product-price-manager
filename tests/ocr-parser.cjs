@@ -22,6 +22,16 @@ const famel = famelAdapter.parse([{width:1000,height:1400,words:[
 ]}]);
 assert.equal(famel[0].sku,'95 mm2 SIAF GL'); assert.equal(famel[0].price,4915);
 
+const famelSiafGlSequence = famelAdapter.parse([{width:1000,height:1400,words:[
+  word('SİAF GL',20,100,90), word('(SİLİKON + CAM İPLİK)',115,100,180),
+  word('16 mm.',30,150,70), word('797.206',170,150,75), word('835.006',260,150,75),
+  word('26 mm.',30,170,70), word('1.171.006',170,170,75), word('1.230.006',260,170,75),
+  word('50 mm.',30,190,70), word('2.285.006',170,190,75), word('2.460.006',260,190,75)
+]}]);
+assert.deepEqual(famelSiafGlSequence.map(row => [row.sku,row.price]), [
+  ['16 mm2 SIAF GL',797.2],['25 mm2 SIAF GL',1171],['50 mm2 SIAF GL',2285]
+]);
+
 const famelSimh = famelAdapter.parse([{width:1000,height:1400,words:[
   word('SİMH',20,100,65), word('(Çok Telli Çok Damarlı)',90,100,190),
   word('Anma Kesiti',30,125,100),
@@ -50,4 +60,30 @@ assert.deepEqual(simhFamily.map(row => [row.sku,row.price]), [
   ['10x1,5mm2 SIMH',840],['10x2,5mm2 SIMH',1214],['12x1,5mm2 SIMH',983],
   ['16x1mm2 SIMH',932],['16x1,5mm2 SIMH',1254],['25x1,5mm2 SIMH',2100]
 ]);
-console.log('PASS: METOP sütun SKU üretimi, KONDAŞ doğrudan kod ve FAMEL&ELCAB SİAF/SİMH OCR ayrıştırması.');
+
+const nmhFamily = famelAdapter.parse([{width:1000,height:1400,words:[
+  word('KAUÇUK KABLOLAR NMH',20,100,190),
+  word('Anma Kesiti',30,125,100),
+  word('2x0.75 mm.',30,150,100), word('72.00₺',170,150,75),
+  word('2x1 mm.',30,170,100), word('86.00₺',170,170,75),
+  word('2x1.5 mm.',30,190,100), word('116.00₺',170,190,75),
+  word('2x2.5 mm.',30,210,100), word('189.00₺',170,210,75),
+  word('3x075 mm.',30,230,100), word('93.00₺',170,230,75),
+  word('3x1 mm.',30,250,100), word('116.00₺',170,250,75),
+  word('3x1.5 mm.',30,270,100), word('170.00₺',170,270,75),
+  word('3x2.5 mm.',30,290,100), word('287.00₺',170,290,75),
+  word('4x0.75 mm.',30,310,100), word('119.00₺',170,310,75),
+  word('4x1 mm.',30,330,100), word('151.00₺',170,330,75),
+  word('4x15 mm.',30,350,100), word('217.00₺',170,350,75),
+  word('4x25 mm.',30,370,100), word('364.00₺',170,370,75),
+  word('4x4 mm.',30,390,100), word('785.00₺',170,390,75),
+  word('5x1.5 mm.',30,410,100), word('287.00₺',170,410,75),
+  word('5x2.5 mm.',30,430,100), word('442.00₺',170,430,75)
+]}]);
+assert.deepEqual(nmhFamily.map(row => [row.sku,row.price]), [
+  ['2x0,75mm2 NMH',72],['2x1mm2 NMH',86],['2x1,5mm2 NMH',116],['2x2,5mm2 NMH',189],
+  ['3x0,75mm2 NMH',93],['3x1mm2 NMH',116],['3x1,5mm2 NMH',170],['3x2,5mm2 NMH',287],
+  ['4x0,75mm2 NMH',119],['4x1mm2 NMH',151],['4x1,5mm2 NMH',217],['4x2,5mm2 NMH',364],
+  ['4x4mm2 NMH',785],['5x1,5mm2 NMH',287],['5x2,5mm2 NMH',442]
+]);
+console.log('PASS: METOP sütun SKU üretimi, KONDAŞ doğrudan kod ve FAMEL&ELCAB SİAF/SİMH/NMH OCR ayrıştırması.');

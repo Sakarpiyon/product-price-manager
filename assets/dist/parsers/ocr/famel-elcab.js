@@ -10,6 +10,12 @@
         return Number.isInteger(value) ? String(value) : String(value).replace('.', ',');
     }
 
+    function formatCableSection(raw) {
+        const compact = String(raw || '').replace(/\s+/g, '').replace(',', '.');
+        const ocrDecimals = {'050':0.5, '50':0.5, '075':0.75, '75':0.75, '15':1.5, '25':2.5};
+        return formatSection(Object.prototype.hasOwnProperty.call(ocrDecimals, compact) ? ocrDecimals[compact] : compact);
+    }
+
     function parsePrice(raw) {
         let text = String(raw || '').replace(/[^0-9.,]/g, '');
         let match = /^(\d{1,3}(?:\.\d{3})+)[.,]?00[06]?$/.exec(text);
@@ -32,6 +38,7 @@
         if (!match) return null;
         const token = match[1].replace(',', '.');
         let value = Number(token);
+        if (token === '26' && previous >= 16 && previous < 25) value = 25;
         if (!token.includes('.') && /^0\d{2}$/.test(token)) value /= 100;
         else if (!token.includes('.') && (token === '15' || token === '25') && value <= previous) value /= 10;
         else if (!token.includes('.') && token === '15' && previous < 1.5) value = 1.5;
@@ -42,14 +49,32 @@
     function pageColumns(page) {
         const regionIndexes = [...new Set(page.words.map(word => word.regionIndex).filter(value => value !== undefined))];
         if (!regionIndexes.length) return [page];
+        const headingWords = [];
+        core.linesFromWords(page.fullWords || []).forEach(line => {
+            let cluster = [];
+            const flush = () => {
+                if (!cluster.length) return;
+                const text = core.fold(cluster.map(word => word.text).join(' '));
+                if (/SIAF|SIMH|(?:KAUCUK.*NMH|NMH.*KAUCUK)|BUJI|KAYNAK|MAKARON/.test(text)) headingWords.push(...cluster);
+                cluster = [];
+            };
+            line.words.forEach(word => {
+                const prior = cluster[cluster.length - 1];
+                if (prior && word.left - (prior.left + prior.width) > Math.max(70, page.width * 0.035)) flush();
+                cluster.push(word);
+            });
+            flush();
+        });
         return regionIndexes.map(regionIndex => {
             const source = page.words.filter(word => word.regionIndex === regionIndex);
             const left = source[0].regionLeft;
+            const right = left + source[0].regionWidth;
+            const injected = headingWords.filter(word => word.left + word.width / 2 >= left && word.left + word.width / 2 <= right);
             return {
                 width: source[0].regionWidth,
                 height: page.height,
                 regionIndex,
-                words: source.map(word => ({...word, left:word.left - left}))
+                words: source.map(word => ({...word, left:word.left - left})).concat(injected.map(word => ({...word, left:word.left - left})))
             };
         });
     }
@@ -62,12 +87,19 @@
             let group = '';
             if (/SIAF\s*GL/.test(text)) group = 'SIAF GL';
             else if (/SIAF/.test(text) && !/GL/.test(text)) group = 'SIAF';
-            else if (/SIMH|SILIKON\s*KABLO/.test(text)) group = 'SIMH';
+            else if (/(?:KAUCUK.*NMH|NMH.*KAUCUK)/.test(text)) group = 'NMH';
+            else if (/SIMH/.test(text)) group = 'SIMH';
             else if (/BUJI|KAYNAK|KAUCUK|MAKARON/.test(text)) group = 'OTHER';
             if (group && !/ANMA\s*KESITI/.test(text)) headings.push({group, top:line.top, left:line.left});
         });
 
         const headers = lines.filter(line => /A[NM]+A\s*KESITI/.test(core.fold(line.text).replace(/\s+/g, '')));
+        headings.forEach(heading => {
+            if (!headers.some(header => header.top > heading.top && header.top - heading.top < 220)) {
+                headers.push({top:heading.top + 1, left:heading.left, synthetic:true});
+            }
+        });
+        headers.sort((a,b) => a.top - b.top);
         const sections = headers.map((header, index) => {
             const heading = headings.filter(item => item.top < header.top && header.top - item.top < 220).sort((a,b) => b.top - a.top)[0];
             return heading ? {group:heading.group, start:header.top, end:headers[index + 1]?.top ?? Infinity} : null;
@@ -95,13 +127,13 @@
                 if (previousPrice[heading.group] && amount > previousPrice[heading.group] * Math.max(4, sizeValue / Math.max(previous[heading.group], 0.01) * 3)) return;
                 previous[heading.group] = sizeValue; previousPrice[heading.group] = amount;
                 sku = heading.group === 'SIAF GL' ? `${size} mm2 SIAF GL` : `${size} SIAF`;
-            } else if (heading.group === 'SIMH') {
+            } else if (heading.group === 'SIMH' || heading.group === 'NMH') {
                 const cable = /([—-]?\s*\d{1,2})\s*[xX×]\s*(\d+(?:[.,]\d+)?)[iIlL]?\s*mm/i.exec(text);
                 if (!cable) return;
                 const priorCore = previousCore.get(section) || 0;
                 const damagedPrefix = /^[—-]/.test(cable[1].trim());
                 let cores = Number(cable[1].replace(/[^0-9]/g, ''));
-                if (damagedPrefix && priorCore >= 10 && cores < priorCore) cores += 20;
+                if (heading.group === 'SIMH' && damagedPrefix && priorCore >= 10 && cores < priorCore) cores += 20;
                 if (!cores || cores < priorCore) return;
                 const numericWords = line.words.filter(word => /\d/.test(word.text)).sort((a,b) => a.left - b.left);
                 priceWord = numericWords[numericWords.length - 1];
@@ -109,7 +141,7 @@
                 amount = parsePrice(priceWord.text);
                 if (amount === null) return;
                 previousCore.set(section, cores);
-                sku = `${cores}x${formatSection(cable[2])}mm2 SIMH`;
+                sku = `${cores}x${formatCableSection(cable[2])}mm2 ${heading.group}`;
             }
 
             if (!sku || amount === null || amount < 1 || seen.has(sku)) return;
@@ -124,7 +156,11 @@
 
     return {
         id:'famel-elcab-ocr-pdf',
-        regions:[{left:0,width:0.36},{left:0.32,width:0.36},{left:0.64,width:0.36}],
+        regions:[
+            {left:0,width:0.36},{left:0.32,width:0.36},{left:0.64,width:0.36},
+            {left:0.01,width:0.34,top:0.40,height:0.42},
+            {left:0.69,width:0.27,top:0.48,height:0.34}
+        ],
         detect:text => text.includes('FAMEL'),
         parse(pages) {
             const output = []; const seen = new Set();
