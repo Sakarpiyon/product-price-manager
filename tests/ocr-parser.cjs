@@ -50,6 +50,27 @@ assert.deepEqual(famelSimhFallbackHeading.map(row => [row.sku,row.price]), [
   ['4x0,75mm2 SIMH',192],['4x1mm2 SIMH',243],['4x1,5mm2 SIMH',318.5],['4x2,5mm2 SIMH',479.5]
 ]);
 
+const fixedSimhPage = (series, rows) => ({width:1000,height:1400,words:rows.flatMap(([size,price], index) => {
+  const top = 150 + index * 20;
+  const meta = {regionIndex:0,regionLeft:0,regionTop:100,regionWidth:350,regionHeight:400,regionGroup:'SIMH',regionSeries:series};
+  return [{...word(`${size} mm.`,30,top,110),...meta},{...word(`${price}₺`,170,top,80),...meta}];
+})});
+const famelSimh5 = famelAdapter.parse([fixedSimhPage(5,[
+  ['5 x 0.50','175.00'],['5 x 0.75','229.50'],['5 x 1','288.00'],['5 x 1.5','387.00'],
+  ['5 x 2.5','589.50'],['5 x 4','925.00'],['5 x 6','1.343.00'],['5 x 10','2.460.00'],['5 x 16','4.050.00']
+])]);
+assert.deepEqual(famelSimh5.map(row => [row.sku,row.price]), [
+  ['5x0,5mm2 SIMH',175],['5x0,75mm2 SIMH',229.5],['5x1mm2 SIMH',288],['5x1,5mm2 SIMH',387],
+  ['5x2,5mm2 SIMH',589.5],['5x4mm2 SIMH',925],['5x6mm2 SIMH',1343],['5x10mm2 SIMH',2460],['5x16mm2 SIMH',4050]
+]);
+const famelSimh7 = famelAdapter.parse([fixedSimhPage(7,[
+  ['7 x 0.75','301.50'],['7 x 1','377.00'],['7 x 1.5','511.00'],['7 x 2.5','802.00'],['7 x 4','1.265.00'],['7 x 6','1.820.00']
+])]);
+assert.deepEqual(famelSimh7.map(row => [row.sku,row.price]), [
+  ['7x0,75mm2 SIMH',301.5],['7x1mm2 SIMH',377],['7x1,5mm2 SIMH',511],
+  ['7x2,5mm2 SIMH',802],['7x4mm2 SIMH',1265],['7x6mm2 SIMH',1820]
+]);
+
 const simhFamily = famelAdapter.parse([{width:1000,height:1400,words:[
   word('SİMH',20,100,65), word('(Çok Telli Çok Damarlı)',90,100,190),
   word('SİLİKON KABLO',35,120,130),

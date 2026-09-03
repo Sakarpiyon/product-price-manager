@@ -235,8 +235,13 @@
             const parsed = await window.PPMPdfParser.parse(file, pdfjs, profiles, (stage,current,total) => {
                 if (typeof stage === 'number') busy(`PDF metni okunuyor: ${stage.toLocaleString('tr-TR')} / ${current.toLocaleString('tr-TR')} sayfa…`, undefined, Math.min(40, 10 + (stage / current) * 30));
                 else if (stage === 'ocr') busy(`OCR ile tablo okunuyor: ${current.toLocaleString('tr-TR')} / ${total.toLocaleString('tr-TR')} sayfa…`, undefined, 40 + (current / total) * 20);
-                else if (stage === 'region') busy(`Tablo sütunları ikinci kez doğrulanıyor: ${current.toLocaleString('tr-TR')} / ${total.toLocaleString('tr-TR')} sayfa…`, undefined, 55 + (current / total) * 20);
-                else if (stage === 'recognize') busy(`OCR ile ürün kodları ve fiyatlar çözümleniyor: %${Math.round(current * 100)}…`, undefined, 60 + current * 20);
+                else if (stage === 'region') busy('OCR bölümleri hazırlanıyor…', undefined, 50);
+                else if (stage === 'detect') busy(`Dosyanın marka ve tablo yapısı tanınıyor: %${Math.round(current * 100)}…`, undefined, 40 + current * 10);
+                else if (stage === 'recognize') {
+                    const section = Math.min(total, Math.max(1, Math.ceil(current)));
+                    const ratio = total ? current / total : 0;
+                    busy(`OCR analizi: ${section.toLocaleString('tr-TR')} / ${total.toLocaleString('tr-TR')}. bölüm çözümleniyor…`, undefined, 50 + ratio * 35);
+                }
             });
             detected = {profile:parsed.profile}; rows = parsed.rows; declared = [parsed.profile.manufacturer];
         } else {

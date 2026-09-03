@@ -7,7 +7,11 @@
     const SIAF_SIZES = [0.35,0.5,0.75,1,1.5,2.5,4,6,10,16,25,35,50,70,95];
     const SIAF_GL_SIZES = SIAF_SIZES;
     const NMH_SIZES = ['2x0,75','2x1','2x1,5','2x2,5','3x0,75','3x1','3x1,5','3x2,5','4x0,75','4x1','4x1,5','4x2,5','4x4','5x1,5','5x2,5'];
-    const SIMH4_SIZES = ['4x0,5','4x0,75','4x1','4x1,5','4x2,5','4x4','4x6','4x10','4x16'];
+    const SIMH_SERIES = {
+        4:['4x0,5','4x0,75','4x1','4x1,5','4x2,5','4x4','4x6','4x10','4x16'],
+        5:['5x0,5','5x0,75','5x1','5x1,5','5x2,5','5x4','5x6','5x10','5x16'],
+        7:['7x0,75','7x1','7x1,5','7x2,5','7x4','7x6']
+    };
     function formatSection(raw) {
         const value = core.numeric(raw);
         if (value === null) return '';
@@ -80,6 +84,7 @@
                 regionIndex,
                 regionTop: source[0].regionTop || 0,
                 forcedGroup: source[0].regionGroup || '',
+                forcedSeries: source[0].regionSeries || '',
                 regionLeft:left,
                 fullWords:page.fullWords || [],
                 words: source.map(word => ({...word, left:word.left - left}))
@@ -119,7 +124,7 @@
         const previousPrice = {'SIAF':0, 'SIAF GL':0};
         const previousCore = new Map();
         const previousNmhIndex = new Map();
-        const previousSimh4Index = new Map();
+        const previousFixedSimhIndex = new Map();
         const fixedSiafObserved = [];
         lines.forEach((line, lineIndex) => {
             const section = sections.find(item => item.start < line.top && line.top < item.end);
@@ -165,13 +170,14 @@
                     previousNmhIndex.set(section, index);
                     sku = `${NMH_SIZES[index]}mm2 NMH`;
                 } else if (column.forcedGroup === 'SIMH') {
+                    const fixedSizes = SIMH_SERIES[column.forcedSeries || 4] || SIMH_SERIES[4];
                     const parsedKey = cable ? `${Number(cable[1].replace(/[^0-9]/g, ''))}x${formatCableSection(cable[2])}` : '';
-                    let index = SIMH4_SIZES.indexOf(parsedKey);
-                    const priorIndex = previousSimh4Index.get(section) ?? -1;
+                    let index = fixedSizes.indexOf(parsedKey);
+                    const priorIndex = previousFixedSimhIndex.get(section) ?? -1;
                     if (index < 0 && numericWords.length && priceWord.left >= column.width * 0.42) index = priorIndex + 1;
-                    if (index <= priorIndex || index >= SIMH4_SIZES.length) return;
-                    previousSimh4Index.set(section, index);
-                    sku = `${SIMH4_SIZES[index]}mm2 SIMH`;
+                    if (index <= priorIndex || index >= fixedSizes.length) return;
+                    previousFixedSimhIndex.set(section, index);
+                    sku = `${fixedSizes[index]}mm2 SIMH`;
                 } else {
                     if (!cable) return;
                     const priorCore = previousCore.get(section) || 0;
@@ -227,7 +233,9 @@
         regions:[
             {left:0.01,width:0.34,top:0.14,height:0.35,group:'SIAF'},
             {left:0.01,width:0.34,top:0.40,height:0.42,group:'SIAF GL'},
-            {left:0.34,width:0.31,top:0.47,height:0.32,group:'SIMH'},
+            {left:0.34,width:0.31,top:0.47,height:0.20,group:'SIMH',series:4},
+            {left:0.34,width:0.31,top:0.65,height:0.24,group:'SIMH',series:5},
+            {left:0.34,width:0.31,top:0.83,height:0.14,group:'SIMH',series:7},
             {left:0.69,width:0.27,top:0.48,height:0.34,group:'NMH'},
             {left:0,width:0.36},{left:0.32,width:0.36},{left:0.64,width:0.36}
         ],
