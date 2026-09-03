@@ -8,6 +8,8 @@
     const SIAF_GL_SIZES = SIAF_SIZES;
     const NMH_SIZES = ['2x0,75','2x1','2x1,5','2x2,5','3x0,75','3x1','3x1,5','3x2,5','4x0,75','4x1','4x1,5','4x2,5','4x4','5x1,5','5x2,5'];
     const SIMH_SERIES = {
+        2:['2x0,5','2x0,75','2x1','2x1,5','2x2,5','2x4','2x6'],
+        3:['3x0,5','3x0,75','3x1','3x1,5','3x2,5','3x4','3x6'],
         4:['4x0,5','4x0,75','4x1','4x1,5','4x2,5','4x4','4x6','4x10','4x16'],
         5:['5x0,5','5x0,75','5x1','5x1,5','5x2,5','5x4','5x6','5x10','5x16'],
         7:['7x0,75','7x1','7x1,5','7x2,5','7x4','7x6']
@@ -149,7 +151,7 @@
                 if (amount === null || amount <= previousPrice[heading.group]) return;
                 if (previousPrice[heading.group] && amount > previousPrice[heading.group] * Math.max(4, sizeValue / Math.max(previous[heading.group], 0.01) * 3)) return;
                 previous[heading.group] = sizeValue; previousPrice[heading.group] = amount;
-                if (column.forcedGroup === 'SIAF') {
+                if (column.forcedGroup === heading.group) {
                     fixedSiafObserved.push({index:SIAF_SIZES.indexOf(sizeValue), top:line.top, priceLeft:priceWord.left + column.regionLeft});
                 }
                 sku = heading.group === 'SIAF GL' ? `${size} mm2 SIAF GL` : `${size} SIAF`;
@@ -199,7 +201,7 @@
             });
         });
 
-        if (column.forcedGroup === 'SIAF' && fixedSiafObserved.length >= 6 && column.fullWords.length) {
+        if ((column.forcedGroup === 'SIAF' || column.forcedGroup === 'SIAF GL') && fixedSiafObserved.length >= 6 && column.fullWords.length) {
             const median = values => values.slice().sort((a,b) => a-b)[Math.floor(values.length / 2)];
             const ordered = fixedSiafObserved.filter(item => item.index >= 0).sort((a,b) => a.index-b.index);
             const steps = [];
@@ -212,7 +214,7 @@
             const priceLeft = median(ordered.map(item => item.priceLeft));
             if (base !== null && priceLeft !== undefined) {
                 SIAF_SIZES.forEach((size, index) => {
-                    const sku = `${formatSection(size)} SIAF`;
+                    const sku = column.forcedGroup === 'SIAF GL' ? `${formatSection(size)} mm2 SIAF GL` : `${formatSection(size)} SIAF`;
                     if (seen.has(sku) || ordered.some(item => item.index === index)) return;
                     const expectedTop = base + index * step;
                     const candidates = column.fullWords.filter(word => Math.abs(word.top - expectedTop) <= Math.max(14, step * 0.42)
@@ -222,7 +224,7 @@
                     if (!candidates.length) return;
                     const item = candidates[0];
                     seen.add(sku);
-                    output.push({source_row:(pageIndex+1)*10000+(column.regionIndex||0)*1000+900+index,sku,name:'FAMEL SIAF',price:item.amount,currency:'TRY',ocr_confidence:Math.max(0,Math.min(100,item.word.confidence||0))});
+                    output.push({source_row:(pageIndex+1)*10000+(column.regionIndex||0)*1000+900+index,sku,name:`FAMEL ${column.forcedGroup}`,price:item.amount,currency:'TRY',ocr_confidence:Math.max(0,Math.min(100,item.word.confidence||0))});
                 });
             }
         }
@@ -233,6 +235,8 @@
         regions:[
             {left:0.01,width:0.34,top:0.14,height:0.35,group:'SIAF'},
             {left:0.01,width:0.34,top:0.40,height:0.42,group:'SIAF GL'},
+            {left:0.34,width:0.31,top:0.18,height:0.14,group:'SIMH',series:2},
+            {left:0.34,width:0.31,top:0.33,height:0.14,group:'SIMH',series:3},
             {left:0.34,width:0.31,top:0.47,height:0.20,group:'SIMH',series:4},
             {left:0.34,width:0.31,top:0.65,height:0.24,group:'SIMH',series:5},
             {left:0.34,width:0.31,top:0.83,height:0.14,group:'SIMH',series:7},

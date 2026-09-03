@@ -63,6 +63,16 @@ assert.deepEqual(famelSimh5.map(row => [row.sku,row.price]), [
   ['5x0,5mm2 SIMH',175],['5x0,75mm2 SIMH',229.5],['5x1mm2 SIMH',288],['5x1,5mm2 SIMH',387],
   ['5x2,5mm2 SIMH',589.5],['5x4mm2 SIMH',925],['5x6mm2 SIMH',1343],['5x10mm2 SIMH',2460],['5x16mm2 SIMH',4050]
 ]);
+const famelSimh2And3 = famelAdapter.parse([
+  fixedSimhPage(2,[['2 x 0.50','89.00'],['2 x 0.75','113.00'],['2 x 1','137.00'],['2 x 1.5','178.00'],['2 x 2.5','267.00'],['2 x 4','424.50'],['2 x 6','592.50']]),
+  fixedSimhPage(3,[['3 x 0.50','116.50'],['3 x 0.75','150.60'],['3 x 1','185.00'],['3 x 1.5','240.00'],['3 x 2.5','370.00'],['3 x 4','565.00'],['3 x 6','815.00']])
+]);
+assert.deepEqual(famelSimh2And3.map(row => [row.sku,row.price]), [
+  ['2x0,5mm2 SIMH',89],['2x0,75mm2 SIMH',113],['2x1mm2 SIMH',137],['2x1,5mm2 SIMH',178],
+  ['2x2,5mm2 SIMH',267],['2x4mm2 SIMH',424.5],['2x6mm2 SIMH',592.5],
+  ['3x0,5mm2 SIMH',116.5],['3x0,75mm2 SIMH',150.6],['3x1mm2 SIMH',185],['3x1,5mm2 SIMH',240],
+  ['3x2,5mm2 SIMH',370],['3x4mm2 SIMH',565],['3x6mm2 SIMH',815]
+]);
 const famelSimh7 = famelAdapter.parse([fixedSimhPage(7,[
   ['7 x 0.75','301.50'],['7 x 1','377.00'],['7 x 1.5','511.00'],['7 x 2.5','802.00'],['7 x 4','1.265.00'],['7 x 6','1.820.00']
 ])]);
