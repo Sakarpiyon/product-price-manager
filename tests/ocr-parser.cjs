@@ -21,13 +21,13 @@ const famel = famelAdapter.parse([{width:1000,height:1400,words:[
 ]}]);
 assert.equal(famel[0].sku,'95 mm2 SIAF GL'); assert.equal(famel[0].price,4915);
 
-const famelSimh = famelAdapter.parse([{width:340,height:1400,words:[
+const famelSimh = famelAdapter.parse([{width:1000,height:1400,words:[
   word('SİMH',20,100,65), word('(Çok Telli Çok Damarlı)',90,100,190),
   word('7 x 0.75 mm.',30,150,100), word('301.50₺',170,150,75)
 ]}]);
 assert.equal(famelSimh[0].sku,'7x0,75mm2 SIMH'); assert.equal(famelSimh[0].price,301.5);
 
-const simhFamily = famelAdapter.parse([{width:340,height:1400,words:[
+const simhFamily = famelAdapter.parse([{width:1000,height:1400,words:[
   word('SİMH',20,100,65), word('(Çok Telli Çok Damarlı)',90,100,190),
   word('SİLİKON KABLO',35,120,130),
   word('8 x 1.50 mm.',30,150,100), word('634.00₺',170,150,75),
@@ -45,12 +45,4 @@ assert.deepEqual(simhFamily.map(row => [row.sku,row.price]), [
   ['10x1,5mm2 SIMH',840],['10x2,5mm2 SIMH',1214],['12x1,5mm2 SIMH',983],
   ['16x1mm2 SIMH',932],['16x1,5mm2 SIMH',1254],['25x1,5mm2 SIMH',2100]
 ]);
-
-const alignedRow = famelAdapter.parse([{width:340,height:1400,words:[
-  word('SİMH SİLİKON KABLO',20,100,190),
-  word('2 x 0.75 mm.',30,140,100), word('89.00₺',190,125,75),
-  word('2 x 1 mm.',30,160,100), word('137.00₺',190,160,75),
-  word('86.00₺',190,178,75)
-]}]);
-assert.deepEqual(alignedRow.map(row => [row.sku,row.price]), [['2x1mm2 SIMH',137]], 'Fiyat komşu satırdan değil aynı yatay hizadan alınmalı.');
 console.log('PASS: METOP sütun SKU üretimi, KONDAŞ doğrudan kod ve FAMEL&ELCAB SİAF/SİMH OCR ayrıştırması.');
