@@ -46,19 +46,19 @@
         });
     }
 
-    function alignedPriceCell(column, line, minRatio, maxRatio) {
+    function alignedPriceWord(column, line) {
         const lineCenter = line.words.reduce((sum, word) => sum + word.top + word.height / 2, 0) / line.words.length;
         const rowHeight = Math.max(...line.words.map(word => word.height), 8);
         const candidates = column.words.filter(word => {
             const centerX = word.left + word.width / 2;
             const centerY = word.top + word.height / 2;
-            return centerX > column.width * minRatio && centerX < column.width * maxRatio && /\d/.test(word.text) && Math.abs(centerY - lineCenter) <= rowHeight * 0.75;
-        }).sort((a,b) => a.left - b.left);
-        if (!candidates.length) return null;
-        return {
-            text:candidates.map(word => word.text).join(''),
-            confidence:candidates.reduce((sum, word) => sum + word.confidence, 0) / candidates.length
-        };
+            return centerX > column.width * 0.48 && /\d/.test(word.text) && Math.abs(centerY - lineCenter) <= rowHeight * 0.75;
+        }).sort((a,b) => {
+            const deltaA = Math.abs(a.top + a.height / 2 - lineCenter);
+            const deltaB = Math.abs(b.top + b.height / 2 - lineCenter);
+            return deltaA - deltaB || b.confidence - a.confidence;
+        });
+        return candidates[0] || null;
     }
 
     function parseColumn(column, pageIndex, output, seen) {
@@ -85,7 +85,8 @@
             if (heading.group === 'SIAF GL' || heading.group === 'SIAF') {
                 const sizeValue = parseSection(text, previous[heading.group]);
                 if (sizeValue === null) return;
-                priceWord = alignedPriceCell(column, line, 0.43, 0.78);
+                const numericWords = line.words.filter(word => /\d/.test(word.text)).sort((a,b) => a.left - b.left);
+                priceWord = numericWords[1];
                 if (!priceWord) return;
                 amount = parsePrice(priceWord.text);
                 const size = formatSection(sizeValue);
@@ -96,7 +97,7 @@
             } else if (heading.group === 'SIMH') {
                 const cable = /(\d{1,2})\s*[xX×]\s*(\d+(?:[.,]\d+)?)\s*mm/i.exec(text);
                 if (!cable) return;
-                priceWord = alignedPriceCell(column, line, 0.48, 0.98);
+                priceWord = alignedPriceWord(column, line);
                 if (!priceWord) return;
                 amount = parsePrice(priceWord.text);
                 if (amount === null) return;
