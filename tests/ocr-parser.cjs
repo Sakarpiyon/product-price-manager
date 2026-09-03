@@ -15,7 +15,7 @@ const kondas = kondasAdapter.parse([{width:1000,height:1400,words:[
 ]}]);
 assert.equal(kondas[0].sku,'YG12D01X0'); assert.equal(kondas[0].price,1735);
 
-const famel = famelAdapter.parse([{width:1000,height:1400,words:[
+const famel = famelAdapter.parse([{width:340,height:1400,words:[
   word('SİAF GL',20,100,90), word('(SİLİKON + CAM İPLİK)',115,100,180),
   word('95 mm.',30,150,70), word('4.915.00₺',170,150,80), word('5.340.00₺',260,150,80)
 ]}]);
@@ -34,7 +34,7 @@ const simhFamily = famelAdapter.parse([{width:340,height:1400,words:[
   word('8 x 2.50 mm.',30,170,100), word('980.00₺',170,170,75),
   word('10 x 1 mm.',30,190,100), word('614.00₺',170,190,75),
   word('10 x 1.5 mm.',30,210,100), word('840.00₺',170,210,75),
-  word('10 x 2.5 mm.',30,230,100), word('1.214.00₺',170,230,75),
+  word('10 x 2.5 mm.',30,230,100), word('1.21',180,230,35), word('4.00₺',216,230,45),
   word('12 x 1.5 mm.',30,250,100), word('983.00₺',170,250,75),
   word('16 x 1 mm.',30,270,100), word('932.00₺',170,270,75),
   word('16 x 1.5 mm.',30,290,100), word('1.254.00₺',170,290,75),
