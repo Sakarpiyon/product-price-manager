@@ -10,7 +10,7 @@ License: GPLv2 or later
 
 == Description ==
 
-Product Price Manager, fiyat listelerini yerel tarayıcıda ayrıştırır; dosyaları harici servislere göndermez. Yalnızca seçilen basit ürünlerin normal ve indirimli fiyatlarını WooCommerce CRUD API üzerinden günceller.
+Product Price Manager, Excel, CSV ve desteklenen PDF fiyat listelerini yerel tarayıcıda ayrıştırır; dosyaları harici servislere göndermez. METOP, KONDAŞ ve FAMEL&ELCAB görüntü PDF'leri yerel OCR ile okunur. Yalnızca seçilen basit ürünlerin normal ve indirimli fiyatlarını WooCommerce CRUD API üzerinden günceller.
 
 == Installation ==
 
@@ -18,4 +18,3 @@ Product Price Manager, fiyat listelerini yerel tarayıcıda ayrıştırır; dosy
 2. WooCommerce'in etkin olduğundan emin olun.
 3. Product Price Manager'ı etkinleştirin.
 4. Fiyat Yöneticisi menüsünü açın.
-

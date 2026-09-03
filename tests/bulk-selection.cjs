@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');const vm=require('node:vm');const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../assets/dist/admin.js'),'utf8').replace('    initUpload(); initComparison();','window.test={applyBulkSelection,updateSelectionButton};');
+const window={addEventListener(){}};
+vm.runInNewContext(source,{window,document:{addEventListener(){}}});
+const boxes=[{checked:false},{checked:false},{checked:false}];
+let mode=window.test.applyBulkSelection(boxes,boxes.slice(0,2),null,'matched');
+assert.equal(mode,'matched');assert.deepEqual(boxes.map(box=>box.checked),[true,true,false]);
+mode=window.test.applyBulkSelection(boxes,boxes,mode,'all');
+assert.equal(mode,'all');assert.ok(boxes.every(box=>box.checked),'Mod değişince önceki seçim temizlenmedi.');
+mode=window.test.applyBulkSelection(boxes,boxes,mode,'all');
+assert.equal(mode,null);assert.ok(boxes.every(box=>!box.checked),'Aynı düğmeye ikinci basış seçimleri kaldırmadı.');
+const attrs={};const button={textContent:'',setAttribute:(name,value)=>attrs[name]=value};
+window.test.updateSelectionButton(button,true,'Ürünleri Seç','Seçimi Kaldır');
+assert.equal(button.textContent,'Seçimi Kaldır');assert.equal(attrs['aria-pressed'],'true');
+window.test.updateSelectionButton(button,false,'Ürünleri Seç','Seçimi Kaldır');
+assert.equal(button.textContent,'Ürünleri Seç');assert.equal(attrs['aria-pressed'],'false');
+console.log('PASS: birbirini dışlayan toplu seçim, mod değiştirme, ikinci basışta kaldırma ve erişilebilir düğme durumu.');

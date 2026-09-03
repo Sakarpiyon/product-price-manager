@@ -2,8 +2,9 @@
 
 function sanitize_text_field( $value ) { return trim( strip_tags( (string) $value ) ); }
 
-require_once dirname( __DIR__ ) . '/includes/SourceProfiles/Contracts/Profile.php';
-require_once dirname( __DIR__ ) . '/includes/SourceProfiles/ConfigProfile.php';
-require_once dirname( __DIR__ ) . '/includes/SourceProfiles/Registry.php';
-require_once dirname( __DIR__ ) . '/includes/Import/ValueNormalizer.php';
-
+spl_autoload_register( static function ( string $class ): void {
+    $prefix = 'ProductPriceManager\\';
+    if ( 0 !== strpos( $class, $prefix ) ) { return; }
+    $file = dirname( __DIR__ ) . '/includes/' . str_replace( '\\', '/', substr( $class, strlen( $prefix ) ) ) . '.php';
+    if ( is_readable( $file ) ) { require_once $file; }
+} );

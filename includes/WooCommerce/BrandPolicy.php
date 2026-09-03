@@ -6,6 +6,7 @@ final class BrandPolicy {
     private const ALIASES = array(
         'Schneider Electric' => array( 'Schneider Electric', 'SCHNEIDER' ),
         'Telemecanique Sensors' => array( 'Telemecanique Sensors', 'TELEMECANİQUE' ),
+        'FAMEL&ELCAB' => array( 'FAMEL', 'ELCAB' ),
     );
 
     public static function classify( array $names, string $manufacturer ): string {

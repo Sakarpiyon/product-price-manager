@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const vm=require('node:vm');
+const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../assets/dist/admin.js'),'utf8').replace('    initUpload(); initComparison();','window.test={exchangeRateLabel};');
+const window={addEventListener(){}};
+vm.runInNewContext(source,{window,document:{addEventListener(){}}});
+const label=window.test.exchangeRateLabel;
+assert.equal(label({currency:'EUR'},{EUR:56}),'56');
+assert.equal(label({currency:'USD'},{USD:47.123456}),'47,123456');
+assert.equal(label({currency:'TRY'},{}),'1');
+assert.equal(label({currency:'EUR'},{}),'Kur yok');
+assert.equal(label({currency:'EUR'},{EUR:0}),'Kur yok');
+assert.equal(label({currency:'TRY',status:'live_unmatched'},{}),'—');
+console.log('PASS: oturum EUR/USD kuru, TRY, eksik kur ve dosyada olmayan satır.');

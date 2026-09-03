@@ -1,0 +1,1 @@
+(function(root){const core=typeof module!=='undefined'&&module.exports?require('../../pdf-parser.js'):root.PPMPdfParser;const adapter={id:'telemecanique-pdf',parse:(lines,profile)=>core.rowsForProfile(lines,profile)};core.register(adapter);if(typeof module!=='undefined'&&module.exports)module.exports=adapter;})(typeof window!=='undefined'?window:this);

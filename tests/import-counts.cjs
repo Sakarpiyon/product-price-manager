@@ -1,0 +1,24 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+const source = fs.readFileSync(path.join(__dirname, '../assets/dist/admin.js'), 'utf8')
+    .replace('    initUpload(); initComparison();', 'window.test = { importCountsHtml };');
+const window = { addEventListener() {} };
+vm.runInNewContext(source, { window, document: { addEventListener() {} } });
+const render = window.test.importCountsHtml;
+assert.match(render({manufacturer:'Siemens'}), /Hesaplanıyor/);
+const html = render({manufacturer:'<EMAS>', total:12345, brand:0, file:5673});
+assert.match(html, /12\.345/);
+assert.match(html, /5\.673/);
+assert.match(html, /<dd>0<\/dd>/);
+assert.match(html, /&lt;EMAS&gt;/);
+const failed = render({manufacturer:'Siemens', failed:true, file:20});
+assert.match(failed, /Alınamadı/);
+assert.match(failed, /<dd>20<\/dd>/);
+const session = render({manufacturer:'Entes', session:true, file:902, matched:700, liveMissing:93, sourceMissing:109});
+assert.match(session, /Oturumdaki toplam satır/);
+assert.match(session, /Tam eşleşme/);
+assert.match(session, /<dd>902<\/dd>/);
+assert.match(session, /<dd>93<\/dd>/);
+console.log('PASS: yükleme ve oturum sayaçları, sıfır, Türkçe sayı biçimi, güvenli marka etiketi, hata durumu.');

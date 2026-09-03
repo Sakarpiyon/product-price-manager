@@ -5,7 +5,7 @@ namespace ProductPriceManager\Database;
 defined( 'ABSPATH' ) || exit;
 
 final class Migrator {
-    private const VERSION = '1.1.0';
+    private const VERSION = '1.4.0';
 
     public static function activate(): void {
         self::migrate();
@@ -63,6 +63,8 @@ final class Migrator {
             current_sale decimal(20,6) NULL,
             proposed_regular decimal(20,6) NULL,
             proposed_sale decimal(20,6) NULL,
+            automatic_sale decimal(20,6) NULL,
+            manual_entry tinyint(1) NOT NULL DEFAULT 0,
             eligible tinyint(1) NOT NULL DEFAULT 0,
             selected tinyint(1) NOT NULL DEFAULT 0,
             status varchar(30) NOT NULL,
@@ -124,6 +126,12 @@ final class Migrator {
             KEY sku (sku)
         ) {$charset};" );
 
+        if ( version_compare( (string) get_option('ppm_db_version', '0'), '1.2.0', '<' ) ) {
+            \ProductPriceManager\Pricing\SaleSuggestion::upgrade_drafts();
+        }
+        if ( version_compare( (string) get_option('ppm_db_version', '0'), '1.3.0', '<' ) ) {
+            \ProductPriceManager\Pricing\SaleSuggestion::backfill_automatic();
+        }
         update_option( 'ppm_db_version', self::VERSION, false );
     }
 }

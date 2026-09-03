@@ -20,6 +20,12 @@ final class Routes {
 
     public function routes(): void {
         $permission = array( $this, 'permission' );
+        register_rest_route( 'product-price-manager/v1', '/brand-evidence', array( 'methods'=>'POST', 'callback'=>array($this,'brand_evidence'), 'permission_callback'=>$permission ) );
+        register_rest_route( 'product-price-manager/v1', '/sessions/(?P<id>\\d+)/delete', array( 'methods' => 'POST', 'callback' => array( $this, 'delete_draft' ), 'permission_callback' => $permission ) );
+        register_rest_route( 'product-price-manager/v1', '/catalog-counts', array( 'methods' => 'GET', 'callback' => array( $this, 'catalog_counts' ), 'permission_callback' => $permission ) );
+        register_rest_route( 'product-price-manager/v1', '/catalog-match-count', array( 'methods' => 'POST', 'callback' => array( $this, 'catalog_match_count' ), 'permission_callback' => $permission ) );
+        register_rest_route( 'product-price-manager/v1', '/catalog-resolve-skus', array( 'methods' => 'POST', 'callback' => array( $this, 'catalog_resolve_skus' ), 'permission_callback' => $permission ) );
+        register_rest_route( 'product-price-manager/v1', '/exchange-rates', array( 'methods' => 'GET', 'callback' => array( $this, 'exchange_rates' ), 'permission_callback' => $permission ) );
         register_rest_route( 'product-price-manager/v1', '/sessions/(?P<id>\\d+)/expand', array( 'methods' => 'POST', 'callback' => array( $this, 'expand_session' ), 'permission_callback' => $permission ) );
         register_rest_route( 'product-price-manager/v1', '/sessions/(?P<id>\\d+)/complete', array( 'methods' => 'POST', 'callback' => array( $this, 'complete_session' ), 'permission_callback' => $permission ) );
         register_rest_route( 'product-price-manager/v1', '/sessions', array( 'methods' => 'POST', 'callback' => array( $this, 'create_session' ), 'permission_callback' => $permission ) );
@@ -28,8 +34,46 @@ final class Routes {
         register_rest_route( 'product-price-manager/v1', '/sessions/(?P<id>\\d+)/apply', array( 'methods' => 'POST', 'callback' => array( $this, 'apply' ), 'permission_callback' => $permission ) );
     }
 
+    public function delete_draft( WP_REST_Request $request ): WP_REST_Response {
+        return $this->respond( fn() => ( new SessionService( $this->profiles ) )->delete_draft( (int) $request['id'], get_current_user_id(), true === $request->get_param( 'confirmed' ) ) );
+    }
+
+    public function brand_evidence( WP_REST_Request $request ): WP_REST_Response {
+        return $this->respond( function () use ($request) {
+            $skus = $request->get_param('skus');
+            if ( ! is_array($skus) ) { throw new RuntimeException('Ürün kodları listesi gereklidir.'); }
+            return (new \ProductPriceManager\WooCommerce\BrandEvidence())->inspect($skus);
+        } );
+    }
+
     public function permission(): bool {
         return current_user_can( 'manage_woocommerce' ) || current_user_can( 'manage_options' );
+    }
+
+    public function catalog_counts( WP_REST_Request $request ): WP_REST_Response {
+        return $this->respond( fn() => ( new \ProductPriceManager\WooCommerce\ProductLookup() )->counts( sanitize_text_field( (string) $request->get_param( 'manufacturer' ) ) ) );
+    }
+
+    public function catalog_match_count( WP_REST_Request $request ): WP_REST_Response {
+        return $this->respond( function () use ( $request ) {
+            $skus = $request->get_param( 'skus' );
+            if ( ! is_array( $skus ) ) { throw new RuntimeException( 'Ürün kodları listesi gereklidir.' ); }
+            return ( new \ProductPriceManager\WooCommerce\ProductLookup() )->match_count( sanitize_text_field( (string) $request->get_param( 'manufacturer' ) ), $skus );
+        } );
+    }
+
+    public function catalog_resolve_skus( WP_REST_Request $request ): WP_REST_Response {
+        return $this->respond( function () use ( $request ) {
+            $skus = $request->get_param( 'skus' );
+            if ( ! is_array( $skus ) ) { throw new RuntimeException( 'Ürün kodları listesi gereklidir.' ); }
+            return ( new \ProductPriceManager\WooCommerce\ProductLookup() )->resolve_skus(
+                sanitize_text_field( (string) $request->get_param( 'manufacturer' ) ), $skus
+            );
+        } );
+    }
+
+    public function exchange_rates(): WP_REST_Response {
+        return $this->respond( fn() => ( new \ProductPriceManager\ExchangeRates\TcmbRates() )->latest() );
     }
 
     public function create_session( WP_REST_Request $request ): WP_REST_Response { return $this->respond( fn() => ( new SessionService( $this->profiles ) )->create( $request->get_json_params() ?: array(), get_current_user_id() ) ); }

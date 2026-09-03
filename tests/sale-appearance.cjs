@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');const vm=require('node:vm');const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../assets/dist/admin.js'),'utf8').replace('    initUpload(); initComparison();','window.test={saleAppearanceState,saleValues};');
+const window={addEventListener(){}};
+vm.runInNewContext(source,{window,document:{addEventListener(){}}});
+const input={value:'50',dataset:{automaticSale:'50.000000',currentSale:'50'}};
+assert.equal(window.test.saleAppearanceState(input),'unchanged');
+input.dataset.automaticSale='60';input.value='60.000000';
+assert.equal(window.test.saleAppearanceState(input),'automatic');
+window.test.saleValues.set(input,'61');
+assert.equal(window.test.saleAppearanceState(input),'manual');
+window.test.saleValues.set(input,'60');
+assert.equal(window.test.saleAppearanceState(input),'automatic','Otomatik öneriye dönüş mavi olmalı.');
+input.dataset.currentSale='60';
+assert.equal(window.test.saleAppearanceState(input),'unchanged','İlk değere dönüş beyaz olmalı.');
+window.test.saleValues.set(input,'');
+assert.equal(window.test.saleAppearanceState(input),'manual');
+console.log('PASS: değişmeyen/beyaz, otomatik/mavi, elle/turuncu ve otomatik öneriye dönüş.');

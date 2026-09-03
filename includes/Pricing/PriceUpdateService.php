@@ -12,11 +12,11 @@ final class PriceUpdateService {
         if ( ! $row_ids || count( $row_ids ) > 500 ) { throw new RuntimeException( 'Uygulanacak satır seçimi geçersiz.' ); }
         $session = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_sessions WHERE id=%d", $session_id ), ARRAY_A );
         if ( ! $session ) { throw new RuntimeException( 'Oturum bulunamadı.' ); }
-        if ( in_array( $session['status'], array( 'completed', 'processing' ), true ) ) { throw new RuntimeException( 'Bu oturum salt okunurdur.' ); }
+        if ( ! in_array( $session['status'], array( 'draft', 'partial' ), true ) ) { throw new RuntimeException( 'Bu oturum düzenlenemez.' ); }
         // Revalidate live brand state before any write; client-side color/checkbox alone is not authorization.
         foreach ( $row_ids as $row_id ) {
             $row = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_rows WHERE id=%d AND session_id=%d", $row_id, $session_id ), ARRAY_A );
-            if ( ! $row || ! (int) $row['selected'] || ! (int) $row['eligible'] ) { throw new RuntimeException( 'Yalnızca seçilmiş uygun satırlar uygulanabilir.' ); }
+            if ( ! $row || ! (int) $row['eligible'] ) { throw new RuntimeException( 'Yalnızca uygun satırlar uygulanabilir.' ); }
             $this->validate_brand( $session, $row, $brand_reviews );
         }
         $user = get_userdata( $user_id );
@@ -55,7 +55,7 @@ final class PriceUpdateService {
         }
         $status = $failure ? ( $success ? 'partial' : 'failed' ) : 'completed';
         $wpdb->update( $wpdb->prefix . 'ppm_batches', array( 'status' => $status, 'success_count' => $success, 'failure_count' => $failure, 'completed_at' => current_time( 'mysql', true ) ), array( 'id' => $batch_id ) );
-        $wpdb->update( $wpdb->prefix . 'ppm_sessions', array( 'status' => $failure ? 'partial' : 'draft', 'updated_at' => current_time( 'mysql', true ) ), array( 'id' => $session_id ) );
+        $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}ppm_sessions SET status=%s, updated_at=%s WHERE id=%d AND status IN ('draft','partial')", $failure ? 'partial' : 'draft', current_time( 'mysql', true ), $session_id ) );
         return compact( 'batch_id', 'status', 'success', 'failure', 'results' );
     }
 
@@ -74,7 +74,7 @@ final class PriceUpdateService {
             'product_id' => (int) $row['product_id'], 'sku' => $row['sku'], 'product_name' => $row['product_name'] ?: '', 'brand' => $row['product_brand'],
             'profile_id' => $session['profile_id'], 'manufacturer' => $session['manufacturer'], 'source_filename' => $session['source_filename'], 'source_hash' => $session['source_hash'], 'source_date' => $session['source_date'],
             'source_price' => $row['source_price'], 'currency' => $row['currency'], 'exchange_rate' => 'TRY' === $row['currency'] ? 1 : ( $rates[ $row['currency'] ] ?? null ),
-            'old_regular' => $old_regular, 'old_sale' => $old_sale, 'new_regular' => $row['proposed_regular'], 'new_sale' => $row['proposed_sale'], 'operation' => 'update', 'status' => $status, 'error_details' => $error ?: null,
+            'old_regular' => $old_regular, 'old_sale' => $old_sale, 'new_regular' => $row['proposed_regular'], 'new_sale' => $row['proposed_sale'], 'operation' => !empty($row['manual_entry'])?'manual_update':'update', 'status' => $status, 'error_details' => $error ?: null,
         ) );
     }
 }

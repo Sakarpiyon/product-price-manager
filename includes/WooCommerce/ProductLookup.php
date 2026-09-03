@@ -7,6 +7,84 @@ use WC_Product;
 final class ProductLookup {
     private ?array $scoped_skus = null;
 
+    public function counts( string $manufacturer ): array {
+        global $wpdb;
+        if ( '' === $manufacturer ) { throw new \RuntimeException( 'Marka seçimi gereklidir.' ); }
+        $terms = get_terms( array( 'taxonomy' => 'product_brand', 'hide_empty' => false ) );
+        if ( is_wp_error( $terms ) ) { throw new \RuntimeException( 'Marka listesi okunamadı.' ); }
+        $term_ids = array();
+        foreach ( $terms as $term ) {
+            if ( 'matched' === BrandPolicy::classify( array( $term->name ), $manufacturer ) ) { $term_ids[] = (int) $term->term_taxonomy_id; }
+        }
+        // Count product records, not variations; use the same statuses as brand matching.
+        $where = "post_type = 'product' AND post_status IN ('publish','private','draft','pending','future')";
+        $total = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE {$where}" );
+        if ( $wpdb->last_error ) { throw new \RuntimeException( 'Ürün sayıları okunamadı.' ); }
+        $brand = 0;
+        if ( $term_ids ) {
+            $ids = implode( ',', $term_ids );
+            $brand = $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE {$where} AND ID IN (SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN ({$ids}))" );
+            if ( $wpdb->last_error ) { throw new \RuntimeException( 'Marka ürün sayısı okunamadı.' ); }
+        }
+        return array( 'total' => (int) $total, 'brand' => (int) $brand );
+    }
+
+    public function match_count( string $manufacturer, array $skus ): array {
+        if ( '' === $manufacturer ) { throw new \RuntimeException( 'Marka seçimi gereklidir.' ); }
+        if ( count( $skus ) > 60000 ) { throw new \RuntimeException( 'Kontrol edilecek ürün kodu sınırı aşıldı.' ); }
+        $this->scope( 'brand', $manufacturer );
+        $unique = array();
+        foreach ( $skus as $sku ) {
+            $normalized = \ProductPriceManager\Import\ValueNormalizer::sku( $sku );
+            if ( '' !== $normalized ) { $unique[ $normalized ] = true; }
+        }
+        $matched = 0;
+        foreach ( array_keys( $unique ) as $sku ) {
+            if ( null !== $this->by_sku( $sku ) ) { $matched++; }
+        }
+        return array( 'checked' => count( $unique ), 'matched' => $matched );
+    }
+
+    /** Returns only exact or uniquely-normalized SKU candidates inside the selected brand. */
+    public function resolve_skus( string $manufacturer, array $skus ): array {
+        if ( '' === $manufacturer ) { throw new \RuntimeException( 'Marka seçimi gereklidir.' ); }
+        if ( count( $skus ) > 60000 ) { throw new \RuntimeException( 'Kontrol edilecek ürün kodu sınırı aşıldı.' ); }
+        $this->scope( 'brand', $manufacturer );
+        $catalog = array_keys( array_filter( $this->scoped_skus ?? array() ) );
+        $canonical = array(); $confusion = array();
+        foreach ( $catalog as $sku ) {
+            $canonical[ self::canonical_sku( $sku ) ][] = $sku;
+            if ( preg_match( '/[A-Z]/i', $sku ) && preg_match( '/\d/', $sku ) ) { $confusion[ self::confusion_sku( $sku ) ][] = $sku; }
+        }
+        $results = array();
+        foreach ( array_values( array_unique( array_map( static fn( $sku ) => trim( sanitize_text_field( (string) $sku ) ), $skus ) ) ) as $sku ) {
+            if ( '' === $sku ) { continue; }
+            if ( isset( $this->scoped_skus[ $sku ] ) && $this->scoped_skus[ $sku ] ) {
+                $results[ $sku ] = array( 'sku' => $sku, 'method' => 'exact' ); continue;
+            }
+            $matches = $canonical[ self::canonical_sku( $sku ) ] ?? array();
+            $method = 'format';
+            if ( 1 !== count( $matches ) && preg_match( '/[A-Z]/i', $sku ) && preg_match( '/\d/', $sku ) ) {
+                $matches = $confusion[ self::confusion_sku( $sku ) ] ?? array(); $method = 'ocr';
+            }
+            $matches = array_values( array_unique( $matches ) );
+            $results[ $sku ] = 1 === count( $matches )
+                ? array( 'sku' => $matches[0], 'method' => $method )
+                : array( 'sku' => null, 'method' => count( $matches ) > 1 ? 'ambiguous' : 'none' );
+        }
+        return $results;
+    }
+
+    private static function canonical_sku( string $sku ): string {
+        $sku = mb_strtoupper( trim( $sku ), 'UTF-8' );
+        $sku = strtr( $sku, array( 'İ'=>'I', 'Ş'=>'S', 'Ğ'=>'G', 'Ü'=>'U', 'Ö'=>'O', 'Ç'=>'C', '²'=>'2' ) );
+        return preg_replace( '/[^A-Z0-9]+/', '', $sku ) ?: '';
+    }
+
+    private static function confusion_sku( string $sku ): string {
+        return strtr( self::canonical_sku( $sku ), array( 'O'=>'0', 'Q'=>'0', 'I'=>'1', 'L'=>'1' ) );
+    }
+
     public function scope( string $mode, string $manufacturer ): void {
         $this->scoped_skus = null;
         if ( 'brand' !== $mode ) { return; }

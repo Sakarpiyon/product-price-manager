@@ -23,8 +23,8 @@ final class CatalogRows {
                 'product_name' => $product->get_name(), 'source_name' => '', 'product_brand' => $manufacturer,
                 'product_type' => $product->get_type(), 'source_price' => null, 'currency' => '',
                 'current_regular' => (float) $product->get_regular_price(), 'current_sale' => (float) $product->get_sale_price(),
-                'proposed_regular' => null, 'proposed_sale' => 0, 'eligible' => 0, 'selected' => 0,
-                'status' => 'live_unmatched', 'validation_message' => $product->get_sku() ? 'Canlı ürün bu dosyada bulunamadı. Fiyatı değiştirilemez.' : 'Canlı ürünün SKU alanı boş. Fiyatı değiştirilemez.',
+                'proposed_regular' => (float) $product->get_regular_price(), 'proposed_sale' => (float) $product->get_sale_price(), 'automatic_sale' => (float) $product->get_sale_price(), 'manual_entry' => 0, 'eligible' => 0, 'selected' => 0,
+                'status' => 'live_unmatched', 'validation_message' => $product->get_sku() ? 'Canlı ürün bu dosyada bulunamadı. İsterseniz manuel fiyat girişini açabilirsiniz.' : 'Canlı ürünün SKU alanı boş. Manuel fiyat girişiyle güncellenebilir.',
                 'last_updated_at' => get_post_meta( $id, '_ppm_last_updated_at', true ) ?: null,
             );
         }

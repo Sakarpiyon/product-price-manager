@@ -67,12 +67,20 @@ final class SessionService {
     public function get( int $session_id, int $user_id ): array {
         global $wpdb;
         $session = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_sessions WHERE id=%d", $session_id ), ARRAY_A );
-        if ( ! $session || ( (int) $session['user_id'] !== $user_id && ! current_user_can( 'manage_woocommerce' ) ) ) {
+        if ( ! $session || 'deleted' === $session['status'] || ( (int) $session['user_id'] !== $user_id && ! current_user_can( 'manage_woocommerce' ) ) ) {
             throw new RuntimeException( 'Oturum bulunamadı veya erişim yetkiniz yok.' );
         }
         $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_rows WHERE session_id=%d ORDER BY id ASC", $session_id ), ARRAY_A );
         if ( 'completed' !== $session['status'] ) {
-            $rows = array_merge( $rows, ( new \ProductPriceManager\WooCommerce\CatalogRows() )->missing( $rows, $session['manufacturer'] ) );
+            $missing = ( new \ProductPriceManager\WooCommerce\CatalogRows() )->missing( $rows, $session['manufacturer'] );
+            if ( in_array( $session['status'], array('draft','partial'), true ) && $missing ) {
+                $source_row = (int) $wpdb->get_var( $wpdb->prepare("SELECT MAX(source_row) FROM {$wpdb->prefix}ppm_rows WHERE session_id=%d",$session_id) );
+                foreach ($missing as $item) {
+                    unset($item['id']); $item['session_id']=$session_id; $item['source_row']=++$source_row; $item['brand_status']='matched';
+                    if ( false === $wpdb->insert($wpdb->prefix.'ppm_rows',$item) ) { throw new RuntimeException('Manuel fiyat satırları hazırlanamadı.'); }
+                }
+                $rows = $wpdb->get_results( $wpdb->prepare("SELECT * FROM {$wpdb->prefix}ppm_rows WHERE session_id=%d ORDER BY id ASC",$session_id), ARRAY_A );
+            } else $rows = array_merge($rows,$missing);
         }
         foreach ( $rows as &$row ) {
             if ( ! isset( $row['brand_status'] ) || 'unknown' === $row['brand_status'] ) {
@@ -88,7 +96,9 @@ final class SessionService {
                         'image'             => wp_get_attachment_image_url( $product->get_image_id(), 'woocommerce_single' ) ?: wc_placeholder_img_src( 'woocommerce_single' ),
                         'short_description' => trim( wp_strip_all_tags( html_entity_decode( $product->get_short_description(), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ),
                         'stock_status'      => $product->is_in_stock() ? 'Stokta' : 'Stokta yok',
-                        'price_html'        => trim( wp_strip_all_tags( html_entity_decode( $product->get_price_html(), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) ),
+                        'regular_price'     => '' === $product->get_regular_price() ? null : (float) wc_get_price_to_display( $product, array( 'price' => (float) $product->get_regular_price() ) ),
+                        'sale_price'        => '' === $product->get_sale_price() ? null : (float) wc_get_price_to_display( $product, array( 'price' => (float) $product->get_sale_price() ) ),
+                        'currency_symbol'   => get_woocommerce_currency_symbol(),
                     );
                 }
             }
@@ -98,6 +108,24 @@ final class SessionService {
         $session['can_expand'] = 'brand' === $session['matching_mode'] && ! array_filter( $rows, static fn( $row ) => $row['product_id'] && 'live_unmatched' !== $row['status'] );
         $session['read_only'] = 'completed' === $session['status'] || 'processing' === $session['status'];
         return $session;
+    }
+
+    public function delete_draft( int $session_id, int $user_id, bool $confirmed ): array {
+        global $wpdb;
+        if ( ! $confirmed ) { throw new RuntimeException( 'Taslağı silmek için onay gereklidir.' ); }
+        $session = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_sessions WHERE id=%d", $session_id ), ARRAY_A );
+        if ( ! $session || ( (int) $session['user_id'] !== $user_id && ! current_user_can( 'manage_woocommerce' ) ) ) { throw new RuntimeException( 'Taslak bulunamadı veya erişim yetkiniz yok.' ); }
+        if ( ! in_array( $session['status'], array( 'draft', 'partial' ), true ) ) { throw new RuntimeException( 'Yalnızca taslak oturumlar silinebilir.' ); }
+        // Uploaded files never reach WordPress. Remove parsed working rows; independent audit history remains intact.
+        $changed = $wpdb->query( $wpdb->prepare(
+            "UPDATE {$wpdb->prefix}ppm_sessions SET status='deleted', updated_at=%s WHERE id=%d AND status IN ('draft','partial') AND NOT EXISTS (SELECT 1 FROM {$wpdb->prefix}ppm_batches WHERE session_id=%d AND status='processing')",
+            current_time( 'mysql', true ), $session_id, $session_id
+        ) );
+        if ( 1 !== $changed ) { throw new RuntimeException( 'Taslak silinemedi. Devam eden işlem varsa tamamlanmasını bekleyip listeyi yenileyin.' ); }
+        if ( false === $wpdb->delete( $wpdb->prefix . 'ppm_rows', array( 'session_id' => $session_id ), array( '%d' ) ) ) {
+            throw new RuntimeException( 'Taslak listeden kaldırıldı ancak çalışma satırları temizlenemedi. Sistem yöneticisi veritabanını kontrol etmelidir.' );
+        }
+        return array( 'deleted' => true, 'id' => $session_id );
     }
 
     public function expand( int $session_id, int $user_id ): array {
@@ -133,6 +161,9 @@ final class SessionService {
         $name       = sanitize_text_field( $source['name'] ?? '' );
         $currency   = ValueNormalizer::currency( $source['currency'] ?? 'TRY' );
         $price_raw  = $source['price'] ?? null;
+        $ocr_confidence = isset( $source['ocr_confidence'] ) && is_numeric( $source['ocr_confidence'] ) ? max( 0, min( 100, (float) $source['ocr_confidence'] ) ) : null;
+        $ocr_note = sanitize_text_field( $source['ocr_note'] ?? '' );
+        $original_sku = sanitize_text_field( $source['original_sku'] ?? '' );
         $source_row = max( 1, absint( $source['source_row'] ?? $fallback_row ) );
         $status     = 'unmatched';
         $message    = 'Bu SKU canlı katalogda bulunamadı.';
@@ -149,21 +180,31 @@ final class SessionService {
             if ( $product ) {
                 if ( $product['sku'] !== $sku ) { $status = 'review'; $message = 'Canlı katalogdaki SKU büyük/küçük harf dahil birebir uyuşmuyor.'; }
                 elseif ( 'simple' !== $product['type'] ) { $status = 'unsupported'; $message = 'V1 yalnızca basit ürünleri destekler.'; }
-                else { $status = 'matched'; $message = 'matched' === $brand_status ? '' : 'Marka farklı veya boş. Yalnızca tek tek seçilip son onayda marka uyarısı kabul edilirse güncellenebilir.'; $eligible = 1; }
+                else {
+                    $status = 'matched'; $message = 'matched' === $brand_status ? '' : 'Marka farklı veya boş. Yalnızca tek tek seçilip son onayda marka uyarısı kabul edilirse güncellenebilir.'; $eligible = 1;
+                }
             }
         }
 
         $rate = 'TRY' === $currency ? 1.0 : ( $rates[ $currency ] ?? null );
         $proposed = null !== $price && null !== $rate ? round( $price * $rate, wc_get_price_decimals() ) : null;
         if ( $eligible && null === $rate ) { $status = 'review'; $message = "{$currency} kuru girilmediği için güncelleme yapılamaz."; $eligible = 0; }
+        if ( null !== $ocr_confidence ) {
+            $level = $ocr_confidence >= 85 ? 'Yüksek' : ( $ocr_confidence >= 65 ? 'Orta' : 'Düşük' );
+            $ocr_message = "OCR güveni: {$level} (%" . number_format( $ocr_confidence, 0, ',', '.' ) . ').';
+            if ( $original_sku && $original_sku !== $sku ) { $ocr_message .= " Okunan kod {$original_sku}, katalogdaki tek aday {$sku} olarak düzeltildi."; }
+            if ( $ocr_note ) { $ocr_message .= ' ' . $ocr_note; }
+            $message = trim( $message . ' ' . $ocr_message );
+        }
 
+        $automatic_sale = \ProductPriceManager\Pricing\SaleSuggestion::calculate( (float) ($product['regular_price'] ?? 0), (float) ($product['sale_price'] ?? 0), $proposed );
         return array(
             'source_row' => $source_row, 'sku' => $sku, 'source_name' => $name, 'source_price' => $price,
             'currency' => $currency ?? '', 'product_id' => $product['id'] ?? null, 'product_name' => $product['name'] ?? null,
             'product_brand' => $product['brand'] ?? null, 'product_type' => $product['type'] ?? null,
             'brand_status' => $brand_status,
             'current_regular' => $product['regular_price'] ?? null, 'current_sale' => $product['sale_price'] ?? null,
-            'proposed_regular' => $proposed, 'proposed_sale' => $product['sale_price'] ?? 0,
+            'proposed_regular' => $proposed, 'proposed_sale' => $automatic_sale, 'automatic_sale' => $automatic_sale, 'manual_entry' => 0,
             'eligible' => $eligible, 'selected' => 0, 'status' => $status, 'validation_message' => $message,
             'last_updated_at' => $product ? get_post_meta( $product['id'], '_ppm_last_updated_at', true ) ?: null : null,
         );

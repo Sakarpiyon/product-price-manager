@@ -1,0 +1,11 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs');const vm=require('node:vm');const path=require('node:path');
+const source=fs.readFileSync(path.join(__dirname,'../assets/dist/admin.js'),'utf8').replace('    initUpload(); initComparison();','window.test={hasZeroSaleWithPositiveNormal};');
+const window={addEventListener(){}};
+vm.runInNewContext(source,{window,document:{addEventListener(){}}});
+const row=(normal,sale)=>({querySelector:()=>({dataset:{normalPrice:String(normal)},value:String(sale)})});
+assert.equal(window.test.hasZeroSaleWithPositiveNormal(row(100,0)),true);
+assert.equal(window.test.hasZeroSaleWithPositiveNormal(row(0,0)),false);
+assert.equal(window.test.hasZeroSaleWithPositiveNormal(row(100,25)),false);
+assert.equal(window.test.hasZeroSaleWithPositiveNormal({querySelector:()=>null}),false);
+console.log('PASS: pozitif normal fiyat ve sıfır indirimli fiyat uyarısı.');

@@ -19,7 +19,7 @@ try {
     $drafts->update( (int) $session['id'], (int) $row['id'], array( 'proposed_sale' => 12.34, 'selected' => true ), 1 );
     $reopened = $service->get( (int) $session['id'], 1 );
     $saved = current( array_filter( $reopened['rows'], static fn( $item ) => 'B1' === $item['sku'] ) );
-    $assert( 12.34 === (float) $saved['proposed_sale'] && 1 === (int) $saved['selected'], 'Taslak değeri yeniden açıldığında korunmadı.' );
+    $assert( 12.34 === (float) $saved['proposed_sale'] && 0 === (int) $saved['selected'], 'Taslak fiyatı korunmadı veya geçici seçim kalıcılaştırıldı.' );
     $service->complete( (int) $session['id'], 1 );
     $completed = $service->get( (int) $session['id'], 1 );
     $assert( $completed['read_only'], 'Tamamlanan oturum salt okunur değil.' );
