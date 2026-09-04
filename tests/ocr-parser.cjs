@@ -11,6 +11,10 @@ const metop = metopAdapter.parse([{width:1000,height:1400,words:[
   word('MT015',60,100,50), word('Bir Fazlı Şalter',130,100,150), word('334',333,100), word('401',424,100), word('864',651,100)
 ]}]);
 assert.deepEqual(metop.map(row => [row.sku,row.price]), [['MT015-010',334],['MT015-016',401],['MT015-050',864]]);
+const metopSkewedTopRow = metopAdapter.parse([{width:1000,height:1400,words:[
+  word('MTO19',35,100,50), word('Üç Fazlı Şalter',120,104,150), word('472',333,108), word('577',424,108), word('1480',651,108)
+]}]);
+assert.deepEqual(metopSkewedTopRow.map(row => [row.sku,row.price]), [['MT019-010',472],['MT019-016',577],['MT019-050',1480]]);
 
 const kondas = kondasAdapter.parse([{width:1000,height:1400,words:[
   word('YG12D01X0',400,100,80), word('100',500,100), word('1.735,00',600,100,60), word('6',700,100)
