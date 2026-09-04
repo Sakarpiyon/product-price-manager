@@ -62,7 +62,10 @@
                 if (seen.has(key)) continue;
                 seen.add(key);
                 const name = beforePrice.replace(match[0], ' ').replace(/\s+/g,' ').trim();
-                output.push({source_row:item.page * 10000 + item.line + 1, sku, name, price:price.value, currency:currency(line, profile.default_currency)});
+                // One physical PDF line may contain several product codes (notably Mutlusan
+                // catalogue rows). The database requires source_row to be unique per session,
+                // so number the parsed products instead of reusing the physical line number.
+                output.push({source_row:output.length + 1, sku, name, price:price.value, currency:currency(line, profile.default_currency)});
             }
         }
         return output;

@@ -21,6 +21,7 @@ const fixtures=[
   assert.equal(result.profile.manufacturer,manufacturer,name);
   assert.ok(result.rows.length>=minimum,`${name}: yalnızca ${result.rows.length} satır`);
   assert.ok(result.rows.every(row=>row.sku&&Number.isFinite(row.price)&&row.price>=0&&['TRY','EUR','USD'].includes(row.currency)));
+  assert.equal(new Set(result.rows.map(row=>row.source_row)).size,result.rows.length,`${name}: kaynak satırı kimlikleri benzersiz değil`);
   const knownMatches=result.rows.filter(row=>row.sku.includes(knownSku.slice(0,6))).slice(0,10);
   assert.ok(result.rows.some(row=>row.sku===knownSku&&row.price===knownPrice&&row.currency===knownCurrency),`${name}: bilinen ${knownSku} satırı doğru okunmadı; adaylar=${JSON.stringify(knownMatches)}`);
   if(manufacturer==='Telemecanique Sensors'){

@@ -54,10 +54,22 @@ final class SessionService {
                 $sku_counts[ $candidate ] = ( $sku_counts[ $candidate ] ?? 0 ) + 1;
             }
         }
-        foreach ( $source_rows as $index => $source ) {
-            $row = $this->prepare_row( $source, $index + 1, $profile->manufacturer(), $rates, $sku_counts );
-            $row['session_id'] = $session_id;
-            if ( false === $wpdb->insert( $wpdb->prefix . 'ppm_rows', $row ) ) { throw new RuntimeException( 'Taslak satırı kaydedilemedi. Lütfen dosyayı yeniden analiz edin.' ); }
+        try {
+            foreach ( $source_rows as $index => $source ) {
+                $row = $this->prepare_row( $source, $index + 1, $profile->manufacturer(), $rates, $sku_counts );
+                // Client parsers may derive several products from one physical PDF line.
+                // Enforce the per-session uniqueness invariant again on the server.
+                $row['source_row'] = $index + 1;
+                $row['session_id'] = $session_id;
+                if ( false === $wpdb->insert( $wpdb->prefix . 'ppm_rows', $row ) ) {
+                    throw new RuntimeException( 'Taslak satırı kaydedilemedi. Lütfen dosyayı yeniden analiz edin.' );
+                }
+            }
+        } catch ( \Throwable $error ) {
+            // Never leave a half-created processing session behind after an import failure.
+            $wpdb->delete( $wpdb->prefix . 'ppm_rows', array( 'session_id' => $session_id ), array( '%d' ) );
+            $wpdb->delete( $wpdb->prefix . 'ppm_sessions', array( 'id' => $session_id ), array( '%d' ) );
+            throw $error;
         }
 
         $wpdb->update( $wpdb->prefix . 'ppm_sessions', array( 'status' => 'draft', 'updated_at' => current_time( 'mysql', true ) ), array( 'id' => $session_id ) );
