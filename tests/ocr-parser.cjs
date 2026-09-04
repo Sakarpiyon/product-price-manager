@@ -6,6 +6,7 @@ const kondasAdapter = require('../assets/dist/parsers/ocr/kondas.js');
 const kondasPdfAdapter = require('../assets/dist/parsers/pdf/kondas.js');
 const famelAdapter = require('../assets/dist/parsers/ocr/famel-elcab.js');
 const word = (text,left,top,width=35,height=12) => ({text,left,top,width,height,confidence:90,block:1,paragraph:1,line:1});
+assert.deepEqual(metopAdapter.regions[0], {left:0.058,width:0.06,pageSegMode:6,charWhitelist:'MTXC0123456789-'}, 'METOP ürün kodu sütunu tek sütun modu ve güvenli karakter listesiyle okunmalı.');
 
 const metop = metopAdapter.parse([{width:1000,height:1400,words:[
   word('MT015',60,100,50), word('Bir Fazlı Şalter',130,100,150), word('334',333,100), word('401',424,100), word('864',651,100)

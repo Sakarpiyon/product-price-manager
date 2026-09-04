@@ -13,7 +13,14 @@
 
     return {
         id: 'metop-ocr-pdf',
-        regions: [{left: 0, width: 0.327}, {left: 0.327, width: 0.673}],
+        // Read the narrow product-code column independently. Tesseract can omit
+        // its upper cells when the whole left side of the ruled table is read at
+        // once, even though descriptions in the same rows remain visible.
+        regions: [
+            {left: 0.058, width: 0.06, pageSegMode: 6, charWhitelist: 'MTXC0123456789-'},
+            {left: 0, width: 0.327},
+            {left: 0.327, width: 0.673}
+        ],
         detect: text => text.includes('METOP'),
         parse(pages) {
             const output = [];
@@ -23,9 +30,18 @@
                 const tableLeft = page.width * 0.327;
                 const tableRight = page.width * 0.964;
                 const step = (tableRight - tableLeft) / amps.length;
-                const codeWords = page.words
+                const rawCodeWords = page.words
                     .filter(word => word.left < tableLeft && validBase(cleanCode(word.text)))
                     .sort((a, b) => a.top - b.top);
+                const codeWords = [];
+                rawCodeWords.forEach(word => {
+                    const existingIndex = codeWords.findIndex(candidate =>
+                        cleanCode(candidate.text) === cleanCode(word.text) &&
+                        Math.abs((candidate.top + candidate.height / 2) - (word.top + word.height / 2)) <= Math.max(candidate.height, word.height)
+                    );
+                    if (existingIndex < 0) codeWords.push(word);
+                    else if (word.confidence > codeWords[existingIndex].confidence) codeWords[existingIndex] = word;
+                });
                 codeWords.forEach((codeWord, codeIndex) => {
                     const base = cleanCode(codeWord.text);
                     const codeCenter = codeWord.top + codeWord.height / 2;
