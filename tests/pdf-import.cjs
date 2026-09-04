@@ -29,8 +29,10 @@ const fixtures=[
    for(const [sku,price] of Object.entries(accessoryPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='EUR'),`${name}: aksesuar ${sku} doğru okunmadı`);
   }
   if(manufacturer==='ENTES') {
-   const modelPrices={'RG-12T':15770,'RG3-12e':12330,'ENT.CF-230-10':195,'ENT.CMD-400-1':40,'ENT.CXD-400-40':250,'ENT.CXD-400-50':332,'MKC-03P':2050,'AKC-01A':2470,'DTR-10':4910,'MCB-50t':3830,'LLS-01':490,'LLS-02':930,'FG-GÖZ':960};
-   for(const [sku,price] of Object.entries(modelPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='TRY'),`${name}: model SKU ${sku} doğru okunmadı`);
+   const modelPrices={'RG-12T':[15770,'TRY'],'RG3-12e':[12330,'TRY'],'ENT.CF-400-1,67':[23,'EUR'],'ENT.CF-230-10':[195,'EUR'],'ENT.CMD-400-1':[40,'EUR'],'ENT.CXD-400-40':[250,'EUR'],'ENT.CXD-400-50':[332,'EUR'],'ENT.CXD.H-400-10':[83.8,'EUR'],'MKC-03P':[2050,'TRY'],'AKC-01A':[2470,'TRY'],'DTR-10':[4910,'TRY'],'MCB-50t':[3830,'TRY'],'LLS-01':[490,'TRY'],'LLS-02':[930,'TRY'],'FG-GÖZ':[960,'TRY']};
+   for(const [sku,[price,currency]] of Object.entries(modelPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency===currency),`${name}: model SKU ${sku}, fiyatı veya para birimi doğru okunmadı`);
+   const euroModels=['ENT.CF-400-2,5','ENT.CF-400-4,17','ENT.CM-400-8,33','ENT.CF-230-5','ENT.CMD-400-0,5','ENT.CMD-400-1,5','ENT.CMD-400-2,5','ENT.CMD-400-5','ENT.CMD-400-7,5','ENT.CXD.H-400-12,5','ENT.CXD.H-400-20','ENT.CXD.H-400-25','ENT.CXD.H-400-30','ENT.CXD.H-450-10','ENT.CXD.H-450-12,5','ENT.CXD.H-450-25'];
+   for(const sku of euroModels) assert.ok(result.rows.some(row=>row.sku===sku&&row.currency==='EUR'),`${name}: ${sku} EUR tablosundan okunmadı`);
   }
   if(manufacturer==='Mutlusan') {
    const numericPrices={'015 094 170001':59.52,'014 094 030010':86.57,'123 037 500010':27.41};
