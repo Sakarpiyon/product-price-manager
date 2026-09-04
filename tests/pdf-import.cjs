@@ -7,7 +7,7 @@ const parser=require('../assets/dist/pdf-parser.js');
 for(const adapter of ['telemecanique','mutlusan','entes','siemens','emas']) require(`../assets/dist/parsers/pdf/${adapter}.js`);
 const fixtures=[
  ['TELEMECANIQUE-SENSORS_FIYAT_LISTESI_Temmuz2025-1.pdf','Telemecanique Sensors',100,'XCKJ161',95.2,'EUR'],
- ['ENTES  2026_07_01.pdf','ENTES',20,'M1662',14520,'TRY'],
+ ['ENTES  2026_07_01.pdf','ENTES',20,'EPC-12',14520,'TRY'],
  ['SİEMENS 2026 SS_FL_2026_04_06.pdf','Siemens',500,'5SL3106-6YA',444,'TRY'],
  ['MUTLUSAN 2026 _fiyat_listesi.pdf','Mutlusan',500,'MTH10-1080B',23.85,'USD'],
  ['EMAS 2026 FIYAT LISTESI_OCAK.pdf','EMAS',100,'B102K20KY',562,'TRY'],
@@ -27,6 +27,10 @@ const fixtures=[
   if(manufacturer==='Telemecanique Sensors'){
    const accessoryPrices={ZCKJ1:53,ZCKJ5:50.6,ZCKM1:50.3,ZCKM5:38.6,ZCKD02:27.9,ZCKD05:21.7,ZCKD06:27.9,ZCKD08:18.3,XUK5APANL2:114.6};
    for(const [sku,price] of Object.entries(accessoryPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='EUR'),`${name}: aksesuar ${sku} doğru okunmadı`);
+  }
+  if(manufacturer==='ENTES') {
+   const modelPrices={'RG-12T':15770,'RG3-12e':12330,'ENT.CF-230-10':195,'ENT.CMD-400-1':40,'ENT.CXD-400-40':250,'ENT.CXD-400-50':332,'MKC-03P':2050,'AKC-01A':2470,'DTR-10':4910,'MCB-50t':3830,'LLS-01':490,'LLS-02':930,'FG-GÖZ':960};
+   for(const [sku,price] of Object.entries(modelPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='TRY'),`${name}: model SKU ${sku} doğru okunmadı`);
   }
   if(manufacturer==='Mutlusan') {
    const numericPrices={'015 094 170001':59.52,'014 094 030010':86.57,'123 037 500010':27.41};

@@ -55,7 +55,7 @@
             const beforePrice = line.slice(0, price.index).trim();
             const matches = [...beforePrice.matchAll(skuRegex)].filter(match => !(profile.reject_wildcards && beforePrice.slice(match.index + match[0].length).startsWith('*')));
             if (!matches.length) continue;
-            const selected = profile.sku_mode === 'all' ? matches : [matches[matches.length - 1]];
+            const selected = profile.sku_mode === 'all' ? matches : [profile.sku_mode === 'first' ? matches[0] : matches[matches.length - 1]];
             for (const match of selected) {
                 const sku = match[0].replace(/\s+/g,' ').trim();
                 const key = `${sku}\u0000${price.value}`;
