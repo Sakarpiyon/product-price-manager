@@ -72,6 +72,12 @@ final class SessionService {
         }
         $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_rows WHERE session_id=%d ORDER BY id ASC", $session_id ), ARRAY_A );
         if ( 'completed' !== $session['status'] ) {
+            if ( in_array( $session['status'], array('draft','partial'), true ) ) {
+                $matched_products = array_fill_keys( array_map( 'intval', array_column( array_filter( $rows, static fn( $row ) => ! empty( $row['product_id'] ) && 'live_unmatched' !== $row['status'] ), 'product_id' ) ), true );
+                $stale_ids = array_column( array_filter( $rows, static fn( $row ) => 'live_unmatched' === $row['status'] && isset( $matched_products[ (int) $row['product_id'] ] ) ), 'id' );
+                foreach ( $stale_ids as $stale_id ) { $wpdb->delete( $wpdb->prefix . 'ppm_rows', array( 'id' => (int) $stale_id, 'session_id' => $session_id ), array( '%d', '%d' ) ); }
+                if ( $stale_ids ) { $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_rows WHERE session_id=%d ORDER BY id ASC", $session_id ), ARRAY_A ); }
+            }
             $missing = ( new \ProductPriceManager\WooCommerce\CatalogRows() )->missing( $rows, $session['manufacturer'] );
             if ( in_array( $session['status'], array('draft','partial'), true ) && $missing ) {
                 $source_row = (int) $wpdb->get_var( $wpdb->prepare("SELECT MAX(source_row) FROM {$wpdb->prefix}ppm_rows WHERE session_id=%d",$session_id) );
