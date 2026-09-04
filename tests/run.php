@@ -32,6 +32,8 @@ $assert( $canonical_sku->invoke( null, '35 SIAF' ) === $canonical_sku->invoke( n
 $assert( $canonical_sku->invoke( null, '0,5 SIAF' ) === $canonical_sku->invoke( null, '0,50 SIAF' ), 'SİAF ondalık yazım farkı eşleştirilmedi.' );
 $assert( $canonical_sku->invoke( null, '2,5 SIAF' ) !== $canonical_sku->invoke( null, '25 SIAF' ), 'Ondalıklı ve tam sayı SİAF kesitleri çakıştı.' );
 $assert( $canonical_sku->invoke( null, '4x0,5mm2 SIMH' ) === $canonical_sku->invoke( null, '4x0,50 mm2 SIMH' ), 'SİMH ondalık yazım farkı eşleştirilmedi.' );
+$assert( $canonical_sku->invoke( null, '001 175 320002 01 00' ) === $canonical_sku->invoke( null, '01 175 320002 01 00' ), 'Mutlusan eksik ön sıfır biçimi eşleştirilmedi.' );
+$assert( $canonical_sku->invoke( null, '014 094 030010' ) !== $canonical_sku->invoke( null, '014 094 030010 10 00' ), 'Mutlusan ana ve varyant SKU biçimleri çakıştı.' );
 
 $registry = new Registry();
 $ids = array_map( static fn( $profile ) => $profile->id(), $registry->all() );

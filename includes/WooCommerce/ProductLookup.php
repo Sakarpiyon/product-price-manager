@@ -86,6 +86,13 @@ final class ProductLookup {
             $section = rtrim( rtrim( number_format( (float) str_replace( ',', '.', $match[2] ), 3, '.', '' ), '0' ), '.' );
             return (int) $match[1] . 'X' . str_replace( '.', 'D', $section ) . $match[3];
         }
+        // Mutlusan numeric SKUs use a three-digit family prefix in the price
+        // list. A small number of live records lost one leading zero. Normalize
+        // that prefix only for the complete, structured numeric SKU shape; the
+        // caller still accepts the result only when it identifies one candidate.
+        if ( preg_match( '/^(\d{1,3})\s+(\d{3})\s+(\d{6})(?:\s+(\d{2})\s+(\d{2}))?$/', $sku, $match ) ) {
+            return str_pad( $match[1], 3, '0', STR_PAD_LEFT ) . $match[2] . $match[3] . ( isset( $match[4] ) ? $match[4] . $match[5] : '' );
+        }
         $canonical = preg_replace( '/[^A-Z0-9]+/', '', $sku ) ?: '';
         // FAMEL/ELCAB live NMH SKUs omit the optional square-millimetre marker
         // used by the PDF parser (for example 5x2,5mm2 NMH vs 5x2,5 NMH).

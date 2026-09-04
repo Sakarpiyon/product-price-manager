@@ -28,7 +28,10 @@ const fixtures=[
    const accessoryPrices={ZCKJ1:53,ZCKJ5:50.6,ZCKM1:50.3,ZCKM5:38.6,ZCKD02:27.9,ZCKD05:21.7,ZCKD06:27.9,ZCKD08:18.3,XUK5APANL2:114.6};
    for(const [sku,price] of Object.entries(accessoryPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='EUR'),`${name}: aksesuar ${sku} doğru okunmadı`);
   }
-  if(manufacturer==='Mutlusan') assert.ok(result.rows.some(row=>row.sku==='015 094 170001'&&row.price===59.52&&row.currency==='TRY'),`${name}: sayısal SKU 015 094 170001 doğru okunmadı`);
+  if(manufacturer==='Mutlusan') {
+   const numericPrices={'015 094 170001':59.52,'014 094 030010':86.57,'123 037 500010':27.41};
+   for(const [sku,price] of Object.entries(numericPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='TRY'),`${name}: sayısal SKU ${sku} doğru okunmadı`);
+  }
   console.log(`PASS: ${name} -> ${manufacturer}, ${result.rows.length} satır, ${result.pages} sayfa.`);
  }
  const imageBuffer=fs.readFileSync(path.join(sourceDir,'famel 2026_2.pdf'));
