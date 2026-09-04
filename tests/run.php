@@ -19,6 +19,7 @@ $assert( 'EUR' === ValueNormalizer::currency( 'eur' ), 'EUR normalize edilmedi.'
 $assert( null === ValueNormalizer::currency( 'GBP' ), 'Desteklenmeyen para birimi reddedilmedi.' );
 
 $canonical_sku = new ReflectionMethod( \ProductPriceManager\WooCommerce\ProductLookup::class, 'canonical_sku' );
+$assert( \ProductPriceManager\Import\ValueNormalizer::sku( "\u{00A0}ZCKD02\u{00A0}" ) === 'ZCKD02', 'SKU çevresindeki Unicode boşlukları temizlenmedi.' );
 $assert(
     $canonical_sku->invoke( null, '5x2,5mm2 NMH' ) === $canonical_sku->invoke( null, '5x2,5 NMH' ),
     'NMH kablo SKU birim farkı eşdeğer kabul edilmedi.'

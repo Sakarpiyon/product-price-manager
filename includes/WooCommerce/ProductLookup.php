@@ -110,7 +110,7 @@ final class ProductLookup {
         $ids = get_posts( array( 'post_type' => 'product', 'post_status' => array( 'publish', 'private', 'draft', 'pending', 'future' ), 'posts_per_page' => -1, 'fields' => 'ids',
             'tax_query' => array( array( 'taxonomy' => 'product_brand', 'field' => 'term_id', 'terms' => $term_ids ) ) ) );
         foreach ( $ids as $id ) {
-            $sku = (string) get_post_meta( $id, '_sku', true );
+            $sku = \ProductPriceManager\Import\ValueNormalizer::sku( get_post_meta( $id, '_sku', true ) );
             if ( '' === $sku ) { continue; }
             $this->scoped_skus[ $sku ] = array_key_exists( $sku, $this->scoped_skus ) ? 0 : $id;
         }
@@ -129,7 +129,7 @@ final class ProductLookup {
         $brands = wp_get_post_terms( $product_id, 'product_brand', array( 'fields' => 'names' ) );
         return array(
             'id'            => $product_id,
-            'sku'           => $product->get_sku(),
+            'sku'           => \ProductPriceManager\Import\ValueNormalizer::sku( $product->get_sku() ),
             'name'          => $product->get_name(),
             'type'          => $product->get_type(),
             'brand'         => is_wp_error( $brands ) ? '' : implode( ', ', $brands ),
