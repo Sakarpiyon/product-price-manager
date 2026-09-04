@@ -34,6 +34,7 @@ $assert( $canonical_sku->invoke( null, '2,5 SIAF' ) !== $canonical_sku->invoke( 
 $assert( $canonical_sku->invoke( null, '4x0,5mm2 SIMH' ) === $canonical_sku->invoke( null, '4x0,50 mm2 SIMH' ), 'SİMH ondalık yazım farkı eşleştirilmedi.' );
 $assert( $canonical_sku->invoke( null, '001 175 320002 01 00' ) === $canonical_sku->invoke( null, '01 175 320002 01 00' ), 'Mutlusan eksik ön sıfır biçimi eşleştirilmedi.' );
 $assert( $canonical_sku->invoke( null, '014 094 030010' ) !== $canonical_sku->invoke( null, '014 094 030010 10 00' ), 'Mutlusan ana ve varyant SKU biçimleri çakıştı.' );
+$assert( $canonical_sku->invoke( null, 'RG3-12e' ) === $canonical_sku->invoke( null, 'RG3-12E' ), 'SKU büyük/küçük harf farkı eşdeğer kabul edilmedi.' );
 
 $registry = new Registry();
 $ids = array_map( static fn( $profile ) => $profile->id(), $registry->all() );

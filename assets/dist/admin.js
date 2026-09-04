@@ -259,15 +259,14 @@
             declared = PPMProfileDetector.textBrands(detected, [...new Set(profiles.map(profile => profile.manufacturer))]);
         }
         if (!rows.length) throw new Error('Dosyada işlenebilir ürün satırı bulunamadı.');
-        if (detected.profile.parser === 'pdf-ocr') {
-            busy('OCR ile okunan ürün kodları seçili marka kataloğunda doğrulanıyor…');
-            const resolved = await api('catalog-resolve-skus', {method:'POST', body:JSON.stringify({manufacturer:detected.profile.manufacturer, skus:rows.map(row => row.sku)})});
-            rows = rows.map(row => {
-                const match = resolved[row.sku];
-                if (!match || !match.sku || match.sku === row.sku) return row;
-                return {...row, original_sku:row.sku, sku:match.sku, ocr_note:match.method === 'format' ? 'SKU yazımı katalogdaki biçime getirildi.' : 'OCR karakteri, seçili marka kataloğundaki tek adayla düzeltildi.'};
-            });
-        }
+        busy('Ürün kodları seçili marka kataloğunda doğrulanıyor…');
+        const resolved = await api('catalog-resolve-skus', {method:'POST', body:JSON.stringify({manufacturer:detected.profile.manufacturer, skus:rows.map(row => row.sku)})});
+        rows = rows.map(row => {
+            const match = resolved[row.sku];
+            if (!match || !match.sku || match.sku === row.sku) return row;
+            if (detected.profile.parser !== 'pdf-ocr') return {...row, sku:match.sku};
+            return {...row, original_sku:row.sku, sku:match.sku, ocr_note:match.method === 'format' ? 'SKU yazımı katalogdaki biçime getirildi.' : 'OCR karakteri, seçili marka kataloğundaki tek adayla düzeltildi.'};
+        });
         busy('Dosyanın marka bilgisi ve örnek ürün kodları kontrol ediliyor…');
         const evidence = await api('brand-evidence', {method:'POST', body:JSON.stringify({skus:PPMProfileDetector.sampleSkus(rows)})});
         const assessment = PPMProfileDetector.assess(detected.profile.manufacturer, declared, evidence);

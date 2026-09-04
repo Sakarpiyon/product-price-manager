@@ -8,7 +8,7 @@ const detector = require('../assets/dist/profile-detector.js');
 const XLSX = require('../assets/vendor/xlsx.full.min.js');
 const php = process.argv[2]; const sourceDir = process.argv[3]; const wpRoot = process.argv[4];
 const profiles = JSON.parse(execFileSync(php, ['-r', "require 'tests/bootstrap.php'; echo json_encode(array_map(fn($p) => $p->browser_config(), (new ProductPriceManager\\SourceProfiles\\Registry())->all()));"], {cwd:path.join(__dirname,'..'),encoding:'utf8'}));
-let accepted = false; const prompts = []; const calls = [];
+let accepted = false; const prompts = []; const calls = []; let resolutionCalls = 0;
 const source = fs.readFileSync(path.join(__dirname,'../assets/dist/admin.js'),'utf8')
     .replace('    initUpload(); initComparison();','window.test = {readFile};')
     .replace('function confirmFileBrand(', 'function realConfirmFileBrand(');
@@ -18,6 +18,12 @@ const document = {addEventListener(){},getElementById(id){return id==='ppm-busy'
 vm.runInNewContext(source,{window,document,XLSX,PPMProfileDetector:detector,console,
     confirmFileBrand:async(...args)=>{prompts.push(args);return accepted;},
     fetch:async(url,options)=>{
+        if (/catalog-resolve-skus$/.test(url)) {
+            resolutionCalls++;
+            const {skus} = JSON.parse(options.body);
+            const data = Object.fromEntries(skus.map(sku => [sku, {sku, method:'exact'}]));
+            return {ok:true,json:async()=>({success:true,data})};
+        }
         assert.match(url,/brand-evidence$/); calls.push(url);
         const {skus} = JSON.parse(options.body);
         const code = "require $argv[1].'/wp-load.php'; echo 'PPM_RESULT:'.json_encode((new ProductPriceManager\\WooCommerce\\BrandEvidence())->inspect(json_decode($argv[2],true)));";
@@ -55,6 +61,7 @@ async function run(){
     const sameBrand = await window.test.readFile(schneiderFile,'Schneider Electric');
     assert.equal(sameBrand.profile.manufacturer,'Schneider Electric');
     assert.equal(prompts.length,promptCount,'Aynı marka ve şablonda gereksiz onay istendi.');
+    assert.equal(resolutionCalls,5,'Her dosya türünde SKU katalog doğrulaması çalışmalı.');
     console.log('PASS: SCHNEIDER seçimi + SCHNEIDER dosyası, zayıf katalog kanıtına rağmen onaysız devam.');
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
