@@ -86,6 +86,14 @@ final class ProductLookup {
             $section = rtrim( rtrim( number_format( (float) str_replace( ',', '.', $match[2] ), 3, '.', '' ), '0' ), '.' );
             return (int) $match[1] . 'X' . str_replace( '.', 'D', $section ) . $match[3];
         }
+        // EMAS uses variable decimal precision for motor-protection ranges:
+        // live SKUs may end in 13 or 2,5 while the PDF prints 13.0 or 2.50.
+        // Limit this to the known numeric-suffix families so unrelated product
+        // identifiers cannot be merged accidentally.
+        if ( preg_match( '/^(TSP|MKS1TMK)-(\d+(?:[.,]\d+)?)$/', $sku, $match ) ) {
+            $range = rtrim( rtrim( number_format( (float) str_replace( ',', '.', $match[2] ), 3, '.', '' ), '0' ), '.' );
+            return $match[1] . str_replace( '.', 'D', $range );
+        }
         // Mutlusan numeric SKUs use a three-digit family prefix in the price
         // list. A small number of live records lost one leading zero. Normalize
         // that prefix only for the complete, structured numeric SKU shape; the

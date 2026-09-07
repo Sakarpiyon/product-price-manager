@@ -35,6 +35,9 @@ $assert( $canonical_sku->invoke( null, '4x0,5mm2 SIMH' ) === $canonical_sku->inv
 $assert( $canonical_sku->invoke( null, '001 175 320002 01 00' ) === $canonical_sku->invoke( null, '01 175 320002 01 00' ), 'Mutlusan eksik ön sıfır biçimi eşleştirilmedi.' );
 $assert( $canonical_sku->invoke( null, '014 094 030010' ) !== $canonical_sku->invoke( null, '014 094 030010 10 00' ), 'Mutlusan ana ve varyant SKU biçimleri çakıştı.' );
 $assert( $canonical_sku->invoke( null, 'RG3-12e' ) === $canonical_sku->invoke( null, 'RG3-12E' ), 'SKU büyük/küçük harf farkı eşdeğer kabul edilmedi.' );
+$assert( $canonical_sku->invoke( null, 'TSP-13' ) === $canonical_sku->invoke( null, 'TSP-13.0' ), 'EMAS TSP gereksiz ondalık sıfır farkı eşleştirilmedi.' );
+$assert( $canonical_sku->invoke( null, 'MKS1TMK-2,5' ) === $canonical_sku->invoke( null, 'MKS1TMK-2.50' ), 'EMAS MKS nokta/virgül ve ondalık hassasiyet farkı eşleştirilmedi.' );
+$assert( $canonical_sku->invoke( null, 'TSP-13' ) !== $canonical_sku->invoke( null, 'TSP-1.3' ), 'EMAS tam sayı ve ondalıklı ürün aralıkları çakıştı.' );
 
 $registry = new Registry();
 $ids = array_map( static fn( $profile ) => $profile->id(), $registry->all() );

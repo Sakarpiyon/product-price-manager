@@ -39,7 +39,7 @@ const fixtures=[
    for(const [sku,price] of Object.entries(numericPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='TRY'),`${name}: sayısal SKU ${sku} doğru okunmadı`);
   }
   if(manufacturer==='EMAS') {
-   const emasPrices={L51K13REM121:1599,L51K13MEP125:1712,L51K13ROP101:1433,L51K13MEM121:1670,L51K13MEM123:1703,L51K13MEP123:1680,L51K13REF121:1599,L61K13SOM101:2330,L5K13MUM331R:895,L5K13MEL122:1170,L5K13MEP122:938,'SKF2-0.5N':2730,'SKF1E-0.5':1260,'SKF2-10N':4770,B1:148,B2:148,B3:148,PSA063AK331S:2872,'MKS1TMK-16':3100,'TSP-0.55':4300,MN3MIM1:1148};
+   const emasPrices={L51K13REM121:1599,L51K13MEP125:1712,L51K13ROP101:1433,L51K13MEM121:1670,L51K13MEM123:1703,L51K13MEP123:1680,L51K13REF121:1599,L61K13SOM101:2330,L5K13MUM331R:895,L5K13MEL122:1170,L5K13MEP122:938,'SKF2-0.5N':2730,'SKF1E-0.5':1260,'SKF2-10N':4770,B1:148,B2:148,B3:148,PSA063AK331S:2872,'MKS1TMK-2.5':3100,'MKS1TMK-16':3100,'TSP-0.55':4300,'TSP-13.0':4300,MN3MIM1:1148};
    for(const [sku,price] of Object.entries(emasPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='TRY'),`${name}: ${sku} temiz SKU ve doğru fiyatla okunmadı`);
   }
   console.log(`PASS: ${name} -> ${manufacturer}, ${result.rows.length} satır, ${result.pages} sayfa.`);
