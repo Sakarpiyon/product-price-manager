@@ -9,7 +9,7 @@
         return new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`,'i').test(text);
     };
 
-    function pageLines(items) {
+    function pageRows(items) {
         const rows = [];
         for (const item of items) {
             const text = String(item.str || '').trim();
@@ -19,8 +19,13 @@
             if (!row) { row = {y, items:[]}; rows.push(row); }
             row.items.push({x,text});
         }
-        return rows.sort((a,b) => b.y - a.y).map(row => row.items.sort((a,b) => a.x - b.x).map(item => item.text).join(' ').replace(/\s+/g,' ').trim());
+        return rows.sort((a,b) => b.y - a.y).map(row => {
+            row.items.sort((a,b) => a.x - b.x);
+            return {y:row.y, items:row.items, text:row.items.map(item => item.text).join(' ').replace(/\s+/g,' ').trim()};
+        });
     }
+
+    function pageLines(items) { return pageRows(items).map(row => row.text); }
 
     function parseNumber(value) {
         let normalized = String(value).replace(/\s/g,'');
@@ -86,7 +91,7 @@
         for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
             const page = await document.getPage(pageNumber);
             const content = await page.getTextContent();
-            pageLines(content.items).forEach((text,line) => lines.push({page:pageNumber,line,text}));
+            pageRows(content.items).forEach((row,line) => lines.push({page:pageNumber,line,...row}));
             if (pageNumber === 1 || pageNumber % 5 === 0 || pageNumber === document.numPages) onProgress(pageNumber, document.numPages);
             page.cleanup();
         }
@@ -116,7 +121,7 @@
         await document.destroy(); return result;
     }
 
-    const parser = {pageLines,parseNumber,priceMatch,rowsForProfile,register,parse};
+    const parser = {pageRows,pageLines,parseNumber,priceMatch,rowsForProfile,register,parse};
     if (typeof module !== 'undefined' && module.exports) module.exports = parser;
     else root.PPMPdfParser = parser;
 })(typeof window !== 'undefined' ? window : this);

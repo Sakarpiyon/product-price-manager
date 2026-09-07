@@ -39,8 +39,8 @@ const fixtures=[
    for(const [sku,price] of Object.entries(numericPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='TRY'),`${name}: sayısal SKU ${sku} doğru okunmadı`);
   }
   if(manufacturer==='EMAS') {
-   const starredFootnotePrices={L51K13REM121:1599,L51K13MEP125:1712,L51K13ROP101:1433,L51K13MEM121:1670,L51K13MEM123:1703};
-   for(const [sku,price] of Object.entries(starredFootnotePrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='TRY'),`${name}: dipnot yıldızlı ${sku} temiz SKU ve doğru fiyatla okunmadı`);
+   const emasPrices={L51K13REM121:1599,L51K13MEP125:1712,L51K13ROP101:1433,L51K13MEM121:1670,L51K13MEM123:1703,'SKF2-0.5N':2730,'SKF1E-0.5':1260,B1:148,B2:148,B3:148,PSA063AK331S:2872,'MKS1TMK-16':3100,'TSP-0.55':4300,MN3MIM1:1148};
+   for(const [sku,price] of Object.entries(emasPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='TRY'),`${name}: ${sku} temiz SKU ve doğru fiyatla okunmadı`);
   }
   console.log(`PASS: ${name} -> ${manufacturer}, ${result.rows.length} satır, ${result.pages} sayfa.`);
  }
