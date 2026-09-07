@@ -38,6 +38,10 @@ const fixtures=[
    const numericPrices={'015 094 170001':59.52,'014 094 030010':86.57,'123 037 500010':27.41};
    for(const [sku,price] of Object.entries(numericPrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='TRY'),`${name}: sayısal SKU ${sku} doğru okunmadı`);
   }
+  if(manufacturer==='EMAS') {
+   const starredFootnotePrices={L51K13REM121:1599,L51K13MEP125:1712,L51K13ROP101:1433,L51K13MEM121:1670,L51K13MEM123:1703};
+   for(const [sku,price] of Object.entries(starredFootnotePrices)) assert.ok(result.rows.some(row=>row.sku===sku&&row.price===price&&row.currency==='TRY'),`${name}: dipnot yıldızlı ${sku} temiz SKU ve doğru fiyatla okunmadı`);
+  }
   console.log(`PASS: ${name} -> ${manufacturer}, ${result.rows.length} satır, ${result.pages} sayfa.`);
  }
  const imageBuffer=fs.readFileSync(path.join(sourceDir,'famel 2026_2.pdf'));
