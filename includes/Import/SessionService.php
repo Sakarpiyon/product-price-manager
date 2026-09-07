@@ -133,10 +133,10 @@ final class SessionService {
         if ( ! $confirmed ) { throw new RuntimeException( 'Taslağı silmek için onay gereklidir.' ); }
         $session = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->prefix}ppm_sessions WHERE id=%d", $session_id ), ARRAY_A );
         if ( ! $session || ( (int) $session['user_id'] !== $user_id && ! current_user_can( 'manage_woocommerce' ) ) ) { throw new RuntimeException( 'Taslak bulunamadı veya erişim yetkiniz yok.' ); }
-        if ( ! in_array( $session['status'], array( 'draft', 'partial' ), true ) ) { throw new RuntimeException( 'Yalnızca taslak oturumlar silinebilir.' ); }
+        if ( ! in_array( $session['status'], array( 'draft', 'partial', 'completed' ), true ) ) { throw new RuntimeException( 'Devam eden analiz veya fiyat güncellemesi silinemez.' ); }
         // Uploaded files never reach WordPress. Remove parsed working rows; independent audit history remains intact.
         $changed = $wpdb->query( $wpdb->prepare(
-            "UPDATE {$wpdb->prefix}ppm_sessions SET status='deleted', updated_at=%s WHERE id=%d AND status IN ('draft','partial') AND NOT EXISTS (SELECT 1 FROM {$wpdb->prefix}ppm_batches WHERE session_id=%d AND status='processing')",
+            "UPDATE {$wpdb->prefix}ppm_sessions SET status='deleted', updated_at=%s WHERE id=%d AND status IN ('draft','partial','completed') AND NOT EXISTS (SELECT 1 FROM {$wpdb->prefix}ppm_batches WHERE session_id=%d AND status='processing')",
             current_time( 'mysql', true ), $session_id, $session_id
         ) );
         if ( 1 !== $changed ) { throw new RuntimeException( 'Taslak silinemedi. Devam eden işlem varsa tamamlanmasını bekleyip listeyi yenileyin.' ); }
@@ -144,6 +144,20 @@ final class SessionService {
             throw new RuntimeException( 'Taslak listeden kaldırıldı ancak çalışma satırları temizlenemedi. Sistem yöneticisi veritabanını kontrol etmelidir.' );
         }
         return array( 'deleted' => true, 'id' => $session_id );
+    }
+
+    public function delete_many( array $session_ids, int $user_id, bool $confirmed ): array {
+        if ( ! $confirmed ) { throw new RuntimeException( 'Oturumları silmek için onay gereklidir.' ); }
+        $ids = array_values( array_unique( array_filter( array_map( 'absint', $session_ids ) ) ) );
+        if ( ! $ids ) { throw new RuntimeException( 'Silinecek en az bir oturum seçin.' ); }
+        if ( count( $ids ) > 100 ) { throw new RuntimeException( 'Tek seferde en fazla 100 oturum silinebilir.' ); }
+        $deleted = array(); $failed = array();
+        foreach ( $ids as $id ) {
+            try { $this->delete_draft( $id, $user_id, true ); $deleted[] = $id; }
+            catch ( RuntimeException $exception ) { $failed[ $id ] = $exception->getMessage(); }
+        }
+        if ( ! $deleted ) { throw new RuntimeException( reset( $failed ) ?: 'Seçili oturumlar silinemedi.' ); }
+        return array( 'deleted' => $deleted, 'failed' => $failed );
     }
 
     public function expand( int $session_id, int $user_id ): array {

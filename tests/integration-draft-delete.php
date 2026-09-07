@@ -21,13 +21,14 @@ try {
     $reject( fn() => $service->delete_draft($id,0,true) );
     wp_set_current_user( 1 );
     $wpdb->update($wpdb->prefix.'ppm_sessions',array('status'=>'completed'),array('id'=>$id));
-    $reject( fn() => $service->delete_draft($id,1,true) );
+    $assert($service->delete_draft($id,1,true)['deleted'], 'Tamamlanmış oturum silinmedi.');
     $wpdb->update($wpdb->prefix.'ppm_sessions',array('status'=>'partial'),array('id'=>$id));
     $wpdb->insert($wpdb->prefix.'ppm_batches',array('session_id'=>$id,'user_id'=>1,'user_name'=>'test','status'=>'processing','created_at'=>$now));
     $batch_id = (int) $wpdb->insert_id;
     $reject( fn() => $service->delete_draft($id,1,true) );
     $wpdb->update($wpdb->prefix.'ppm_batches',array('status'=>'completed'),array('id'=>$batch_id));
-    $assert($service->delete_draft($id,1,true)['deleted'], 'Taslak silinmedi.');
+    $bulk = $service->delete_many(array($id,$id),1,true);
+    $assert(array($id) === $bulk['deleted'], 'Taslak toplu silinemedi veya yinelenen kimlik iki kez işlendi.');
     $reject( fn() => $service->get($id,1) );
     $reject( fn() => (new \ProductPriceManager\Drafts\DraftService())->update($id,$row_id,array('proposed_sale'=>2),1) );
     $reject( fn() => (new \ProductPriceManager\Pricing\PriceUpdateService())->apply($id,array($row_id),1) );
@@ -35,5 +36,5 @@ try {
     $assert(1 === (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}ppm_batches WHERE id=%d",$batch_id)), 'Geçmiş kayboldu.');
     $assert(0 === (int) $wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->prefix}ppm_rows WHERE id=%d",$row_id)), 'Taslak çalışma satırı temizlenmedi.');
     $assert($before === $snapshot(), 'Ürün fiyatları değişti.');
-    echo "PASS: onay, yetki, tamamlanmış/aktif işlem koruması, çalışma satırı temizliği, yeniden erişim engeli, geçmiş ve fiyat koruması.\n";
+    echo "PASS: onay, yetki, tamamlanmış ve toplu silme, aktif işlem koruması, çalışma satırı temizliği, yeniden erişim engeli, geçmiş ve fiyat koruması.\n";
 } finally { $wpdb->query('ROLLBACK'); }

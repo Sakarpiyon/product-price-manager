@@ -21,6 +21,7 @@ final class Routes {
     public function routes(): void {
         $permission = array( $this, 'permission' );
         register_rest_route( 'product-price-manager/v1', '/brand-evidence', array( 'methods'=>'POST', 'callback'=>array($this,'brand_evidence'), 'permission_callback'=>$permission ) );
+        register_rest_route( 'product-price-manager/v1', '/sessions/delete', array( 'methods' => 'POST', 'callback' => array( $this, 'delete_sessions' ), 'permission_callback' => $permission ) );
         register_rest_route( 'product-price-manager/v1', '/sessions/(?P<id>\\d+)/delete', array( 'methods' => 'POST', 'callback' => array( $this, 'delete_draft' ), 'permission_callback' => $permission ) );
         register_rest_route( 'product-price-manager/v1', '/catalog-counts', array( 'methods' => 'GET', 'callback' => array( $this, 'catalog_counts' ), 'permission_callback' => $permission ) );
         register_rest_route( 'product-price-manager/v1', '/catalog-match-count', array( 'methods' => 'POST', 'callback' => array( $this, 'catalog_match_count' ), 'permission_callback' => $permission ) );
@@ -36,6 +37,13 @@ final class Routes {
 
     public function delete_draft( WP_REST_Request $request ): WP_REST_Response {
         return $this->respond( fn() => ( new SessionService( $this->profiles ) )->delete_draft( (int) $request['id'], get_current_user_id(), true === $request->get_param( 'confirmed' ) ) );
+    }
+
+    public function delete_sessions( WP_REST_Request $request ): WP_REST_Response {
+        $ids = $request->get_param( 'ids' );
+        return $this->respond( fn() => ( new SessionService( $this->profiles ) )->delete_many(
+            is_array( $ids ) ? $ids : array(), get_current_user_id(), true === $request->get_param( 'confirmed' )
+        ) );
     }
 
     public function brand_evidence( WP_REST_Request $request ): WP_REST_Response {

@@ -813,28 +813,57 @@
         const confirm = document.getElementById('ppm-delete-confirm');
         const cancel = document.getElementById('ppm-delete-cancel');
         const error = document.getElementById('ppm-delete-error');
-        let target = null; let deleting = false;
-        document.querySelectorAll('.ppm-delete-draft').forEach(button => button.addEventListener('click', () => {
-            target = button; error.textContent = '';
-            document.getElementById('ppm-delete-filename').textContent = `#${button.dataset.sessionId} · ${button.dataset.filename.toUpperCase()}`;
+        const checkboxes = [...document.querySelectorAll('.ppm-session-select:not(:disabled)')];
+        const checkAll = document.getElementById('ppm-session-check-all');
+        const selectAll = document.getElementById('ppm-select-all-sessions');
+        const deleteSelected = document.getElementById('ppm-delete-selected-sessions');
+        const selectedCount = document.getElementById('ppm-selected-session-count');
+        let targets = []; let deleting = false;
+        const updateSelection = () => {
+            const selected = checkboxes.filter(box => box.checked);
+            selectedCount.textContent = `${selected.length} oturum seçildi`;
+            deleteSelected.disabled = !selected.length;
+            checkAll.checked = !!checkboxes.length && selected.length === checkboxes.length;
+            checkAll.indeterminate = selected.length > 0 && selected.length < checkboxes.length;
+            selectAll.textContent = checkAll.checked ? 'Tüm Seçimi Kaldır' : 'Tümünü Seç';
+        };
+        const openDialog = buttons => {
+            targets = buttons; error.textContent = '';
+            const label = targets.length === 1
+                ? `#${targets[0].dataset.sessionId} · ${targets[0].dataset.filename.toUpperCase()}`
+                : `${targets.length} oturum toplu olarak silinecek.`;
+            document.getElementById('ppm-delete-filename').textContent = label;
             dialog.showModal(); cancel.focus();
+        };
+        document.querySelectorAll('.ppm-delete-draft').forEach(button => button.addEventListener('click', () => {
+            if (button.id !== 'ppm-delete-selected-sessions') openDialog([button]);
         }));
+        checkboxes.forEach(box => box.addEventListener('change', updateSelection));
+        checkAll.addEventListener('change', () => { checkboxes.forEach(box => { box.checked = checkAll.checked; }); updateSelection(); });
+        selectAll.addEventListener('click', () => { const next = !checkboxes.length || !checkboxes.every(box => box.checked); checkboxes.forEach(box => { box.checked = next; }); updateSelection(); });
+        deleteSelected.addEventListener('click', () => openDialog(checkboxes.filter(box => box.checked).map(box => ({dataset:{sessionId:box.value,filename:''}}))));
         cancel.addEventListener('click', () => dialog.close());
         dialog.addEventListener('cancel', event => { if (deleting) event.preventDefault(); });
         confirm.addEventListener('click', async () => {
-            if (!target || deleting) return;
+            if (!targets.length || deleting) return;
             deleting = true; confirm.disabled = true; cancel.disabled = true; error.textContent = '';
             confirm.textContent = 'Siliniyor…';
             try {
-                await api(`sessions/${target.dataset.sessionId}/delete`, {method:'POST', body:JSON.stringify({confirmed:true})});
-                const row = target.closest('tr'); const body = row.parentElement;
-                dialog.close(); row.remove();
-                if (!body.querySelector('tr')) body.innerHTML = '<tr><td colspan="6">Henüz kaydedilmiş oturum yok.</td></tr>';
-                notice('Taslak silindi. Ürün fiyatları ve güncelleme geçmişi korundu.', 'success');
+                const ids = targets.map(target => Number(target.dataset.sessionId));
+                const result = ids.length === 1
+                    ? {deleted:[(await api(`sessions/${ids[0]}/delete`, {method:'POST', body:JSON.stringify({confirmed:true})})).id], failed:{}}
+                    : await api('sessions/delete', {method:'POST', body:JSON.stringify({confirmed:true, ids})});
+                dialog.close();
+                result.deleted.forEach(id => document.querySelector(`[data-session-row="${id}"]`)?.remove());
+                if (!document.querySelector('tbody [data-session-row]')) document.querySelector('tbody').innerHTML = '<tr><td colspan="7">Henüz kaydedilmiş oturum yok.</td></tr>';
+                const failedCount = Object.keys(result.failed || {}).length;
+                notice(`${result.deleted.length} oturum silindi. Ürün fiyatları ve güncelleme geçmişi korundu.${failedCount ? ` ${failedCount} oturum silinemedi.` : ''}`, failedCount ? 'warning' : 'success');
+                targets = []; checkboxes.splice(0, checkboxes.length, ...document.querySelectorAll('.ppm-session-select:not(:disabled)')); updateSelection();
                 document.querySelector('.ppm-delete-draft, .ppm-wrap a.button')?.focus();
             } catch (failure) { error.textContent = failure.message; }
-            finally { deleting = false; confirm.disabled = false; cancel.disabled = false; confirm.textContent = 'Evet, Taslağı Sil'; }
+            finally { deleting = false; confirm.disabled = false; cancel.disabled = false; confirm.textContent = 'Evet, Seçilenleri Sil'; }
         });
+        updateSelection();
     }
 
     initUpload(); initComparison();
