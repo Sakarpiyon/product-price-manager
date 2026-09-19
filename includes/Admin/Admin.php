@@ -14,6 +14,7 @@ final class Admin {
 
     public function menu(): void {
         add_menu_page( 'Product Price Manager', 'Fiyat Yöneticisi', 'manage_woocommerce', 'product-price-manager', array( $this, 'upload_page' ), 'dashicons-chart-line', 56 );
+        add_submenu_page( 'product-price-manager', 'Fiyatları Elle Güncelle', 'Fiyatları Elle Güncelle', 'manage_woocommerce', 'ppm-manual', array( $this, 'manual_page' ) );
         add_submenu_page( 'product-price-manager', 'Fiyat Listesi Yükle', 'Fiyat Listesi Yükle', 'manage_woocommerce', 'product-price-manager', array( $this, 'upload_page' ) );
         add_submenu_page( 'product-price-manager', 'Fiyat Karşılaştırma', 'Fiyat Karşılaştırma', 'manage_woocommerce', 'ppm-comparison', array( $this, 'comparison_page' ) );
         add_submenu_page( 'product-price-manager', 'Taslaklar ve Oturumlar', 'Taslaklar ve Oturumlar', 'manage_woocommerce', 'ppm-sessions', array( $this, 'sessions_page' ) );
@@ -24,6 +25,13 @@ final class Admin {
 
     public function assets( string $hook ): void {
         if ( false === strpos( $hook, 'product-price-manager' ) && false === strpos( $hook, 'ppm-' ) ) { return; }
+        if ( false !== strpos( $hook, 'ppm-manual' ) ) {
+            wp_enqueue_style( 'ppm-manual', PPM_URL . 'assets/dist/manual.css', array(), (string) filemtime(PPM_DIR . 'assets/dist/manual.css') );
+            wp_enqueue_script( 'ppm-manual-math', PPM_URL . 'assets/dist/manual-math.js', array(), PPM_VERSION, true );
+            wp_enqueue_script( 'ppm-manual', PPM_URL . 'assets/dist/manual.js', array('ppm-manual-math'), (string) filemtime(PPM_DIR . 'assets/dist/manual.js'), true );
+            wp_localize_script('ppm-manual', 'ppmManualConfig', array('restUrl'=>esc_url_raw(rest_url('product-price-manager/v1/manual/')), 'nonce'=>wp_create_nonce('wp_rest'), 'currency'=>get_woocommerce_currency()));
+            return;
+        }
         wp_enqueue_style( 'ppm-admin', PPM_URL . 'assets/dist/admin.css', array(), PPM_VERSION );
         wp_enqueue_style( 'ppm-ocr', PPM_URL . 'assets/dist/ocr.css', array( 'ppm-admin' ), (string) filemtime( PPM_DIR . 'assets/dist/ocr.css' ) );
         wp_enqueue_script( 'ppm-xlsx', PPM_URL . 'assets/vendor/xlsx.full.min.js', array(), '0.18.5', true );
@@ -55,8 +63,9 @@ final class Admin {
             'comparisonUrl' => admin_url( 'admin.php?page=ppm-comparison' ),
             'sessionsUrl' => admin_url( 'admin.php?page=ppm-sessions' ),
             'sessionId' => isset( $_GET['page'], $_GET['session_id'] ) && 'ppm-comparison' === $_GET['page'] ? absint( $_GET['session_id'] ) : 0,
-            'pdfJsUrl' => PPM_URL . 'assets/vendor/pdf.min.mjs',
-            'pdfWorkerUrl' => PPM_URL . 'assets/vendor/pdf.worker.min.mjs',
+            // Some hosts omit the JavaScript MIME type for .mjs; .js remains an ES module via import().
+            'pdfJsUrl' => PPM_URL . 'assets/vendor/pdf.min.js',
+            'pdfWorkerUrl' => PPM_URL . 'assets/vendor/pdf.worker.min.js',
             'pdfStandardFontsUrl' => PPM_URL . 'assets/vendor/pdf-standard-fonts/',
             'ocrWorkerUrl' => PPM_URL . 'assets/vendor/worker.min.js',
             'ocrCoreUrl' => PPM_URL . 'assets/vendor/tesseract-core/',
@@ -65,6 +74,7 @@ final class Admin {
     }
 
     public function upload_page(): void { $this->view( 'upload' ); }
+    public function manual_page(): void { $this->view('manual'); }
     public function comparison_page(): void { if ( empty( $_GET['session_id'] ) ) { $this->sessions_page(); return; } $this->view( 'comparison' ); }
     public function sessions_page(): void { $this->view( 'sessions', array( 'sessions' => $this->sessions() ) ); }
     public function history_page(): void { $this->view( 'history', array( 'batches' => $this->batches() ) ); }

@@ -23,7 +23,7 @@
                 <td><?php echo esc_html( $labels[ $session['status'] ] ?? $session['status'] ); ?></td>
                 <td><?php echo (int) $session['total_rows']; ?></td>
                 <td><?php echo esc_html( get_date_from_gmt( $session['updated_at'] ) ); ?></td>
-                <td><a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=ppm-comparison&session_id=' . (int) $session['id'] ) ); ?>"><?php echo 'completed' === $session['status'] ? 'Listeyi Görüntüle' : ( 'processing' === $session['status'] ? 'Eksik Analizi Görüntüle' : 'Taslağa Devam Et' ); ?></a>
+                <td><a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=' . ($session['profile_id']==='manual-draft'?'ppm-manual':'ppm-comparison') . '&session_id=' . (int) $session['id'] ) ); ?>"><?php echo 'completed' === $session['status'] ? 'Listeyi Görüntüle' : ( 'processing' === $session['status'] ? 'Eksik Analizi Görüntüle' : 'Taslağa Devam Et' ); ?></a>
                 <?php if ( $deletable ) : ?>
                     <button type="button" class="button ppm-delete-draft" data-session-id="<?php echo (int) $session['id']; ?>" data-filename="<?php echo esc_attr( $session['source_filename'] ); ?>">Sil</button>
                 <?php endif; ?></td>

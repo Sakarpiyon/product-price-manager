@@ -40,4 +40,3 @@ final class Plugin {
         echo '</p></div>';
     }
 }
-

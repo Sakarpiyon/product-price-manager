@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),m=require('../assets/dist/manual-math.js');
+for(const [input,expected] of [[125,125],[125.01,126],[125.90,126],[126,126],[126.01,127]]) assert.equal(m.calculate(input,0,'increase','ceil'),expected);
+assert.equal(m.calculate(123,10,'increase','ten'),140);
+assert.equal(m.calculate(125,0,'increase','ten'),130);
+assert.equal(m.calculate(123.49,0,'increase','whole'),123);
+assert.equal(m.calculate(123.5,0,'increase','whole'),124);
+assert.equal(m.calculate(100,10,'decrease','none'),90);
+assert.equal(m.calculate(100,100,'decrease','ceil'),0);
+assert.equal(m.calculate(m.calculate(100,10,'increase','none'),30,'decrease','none'),77);
+assert.equal(m.calculate(m.calculate(100,10,'increase','none'),25,'decrease','none'),82.5);
+assert.equal(m.parse('125,50'),125.5);assert.equal(m.parse(''),null);
+assert.throws(()=>m.calculate(100,101,'decrease','none'));
+assert.throws(()=>m.parse('1.234,56'));assert.throws(()=>m.parse('-1'));assert.throws(()=>m.parse('abc'));
+console.log('PASS: yüzde artırma/azaltma, tam lira koruma, eşik yuvarlamaları ve geçersiz fiyatlar.');

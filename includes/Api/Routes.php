@@ -20,6 +20,9 @@ final class Routes {
 
     public function routes(): void {
         $permission = array( $this, 'permission' );
+        register_rest_route('product-price-manager/v1','/manual/draft',array('methods'=>'POST','permission_callback'=>$permission,'callback'=>function($request){return $this->respond(fn()=>(new \ProductPriceManager\Drafts\ManualSession())->run($request->get_json_params()?:array()));}));
+        register_rest_route('product-price-manager/v1', '/manual/products', array('methods'=>'GET','permission_callback'=>$permission,'callback'=>function($request) { return $this->respond(fn()=>(new \ProductPriceManager\Pricing\ManualPriceService())->products($request->get_params())); }));
+        register_rest_route('product-price-manager/v1', '/manual/apply', array('methods'=>'POST','permission_callback'=>$permission,'callback'=>function($request) { return $this->respond(fn()=>(new \ProductPriceManager\Pricing\ManualPriceService())->apply($request->get_json_params() ?: array())); }));
         register_rest_route( 'product-price-manager/v1', '/brand-evidence', array( 'methods'=>'POST', 'callback'=>array($this,'brand_evidence'), 'permission_callback'=>$permission ) );
         register_rest_route( 'product-price-manager/v1', '/sessions/delete', array( 'methods' => 'POST', 'callback' => array( $this, 'delete_sessions' ), 'permission_callback' => $permission ) );
         register_rest_route( 'product-price-manager/v1', '/sessions/(?P<id>\\d+)/delete', array( 'methods' => 'POST', 'callback' => array( $this, 'delete_draft' ), 'permission_callback' => $permission ) );
