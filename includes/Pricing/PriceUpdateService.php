@@ -36,7 +36,7 @@ final class PriceUpdateService {
                 $this->validate_brand( $session, $row, $brand_reviews );
                 $old_regular = '' === $product->get_regular_price() ? 0 : (float) $product->get_regular_price();
                 $old_sale = '' === $product->get_sale_price() ? 0 : (float) $product->get_sale_price();
-                $bridge=new \ProductPriceManager\Currency\CurrencyBridge();$mode=$rates['_update_mode']??'try';$target_currency=$mode==='source'?$row['currency']:'TRY';if(!$bridge->save($product,$target_currency,wc_format_decimal($row['proposed_regular']),(float)$row['proposed_sale']>0?wc_format_decimal($row['proposed_sale']):''))throw new RuntimeException('Kaynak fiyat kaydedilemedi.');$product=wc_get_product($product->get_id());
+                $bridge=new \ProductPriceManager\Currency\CurrencyBridge();$mode=$rates['_update_mode']??'preserve';$current_source=$bridge->source($product);$target_currency=$mode==='try'?'TRY':($mode==='preserve'?($current_source['currency']??'TRY'):$row['currency']);if(!$bridge->save($product,$target_currency,wc_format_decimal($row['proposed_regular']),(float)$row['proposed_sale']>0?wc_format_decimal($row['proposed_sale']):''))throw new RuntimeException('Kaynak fiyat kaydedilemedi.');$product=wc_get_product($product->get_id());
                 update_post_meta( $product->get_id(), '_ppm_last_updated_at', $now );
                 update_post_meta( $product->get_id(), '_ppm_last_session_id', $session_id );
                 update_post_meta( $product->get_id(), '_ppm_last_source_profile', $session['profile_id'] );

@@ -14,9 +14,12 @@ final class Admin {
 
     public function menu(): void {
         add_menu_page( 'Product Price Manager', 'Fiyat Yöneticisi', 'manage_woocommerce', 'product-price-manager', array( $this, 'upload_page' ), 'dashicons-chart-line', 56 );
-        add_submenu_page( 'product-price-manager', 'Fiyatları Elle Güncelle', 'Fiyatları Elle Güncelle', 'manage_woocommerce', 'ppm-manual', array( $this, 'manual_page' ) );
         add_submenu_page( 'product-price-manager', 'Fiyat Listesi Yükle', 'Fiyat Listesi Yükle', 'manage_woocommerce', 'product-price-manager', array( $this, 'upload_page' ) );
-        add_submenu_page( 'product-price-manager', 'Fiyat Karşılaştırma', 'Fiyat Karşılaştırma', 'manage_woocommerce', 'ppm-comparison', array( $this, 'comparison_page' ) );
+        add_submenu_page( 'product-price-manager', 'Fiyatları Elle Güncelle', 'Fiyatları Elle Güncelle', 'manage_woocommerce', 'ppm-manual', array( $this, 'manual_page' ) );
+        // Karşılaştırma bağımsız bir başlangıç ekranı değil, seçilmiş/yüklenmiş bir
+        // oturumun düzenleyicisidir. Doğrudan menüde yinelenen oturum listesini
+        // göstermemesi için rotayı kayıtlı, menü öğesini gizli tutuyoruz.
+        add_submenu_page( null, 'Fiyat Karşılaştırma', 'Fiyat Karşılaştırma', 'manage_woocommerce', 'ppm-comparison', array( $this, 'comparison_page' ) );
         add_submenu_page( 'product-price-manager', 'Taslaklar ve Oturumlar', 'Taslaklar ve Oturumlar', 'manage_woocommerce', 'ppm-sessions', array( $this, 'sessions_page' ) );
         add_submenu_page( 'product-price-manager', 'Güncelleme Geçmişi', 'Güncelleme Geçmişi', 'manage_woocommerce', 'ppm-history', array( $this, 'history_page' ) );
         add_submenu_page( 'product-price-manager', 'Kaynak Şablonları', 'Kaynak Şablonları', 'manage_woocommerce', 'ppm-profiles', array( $this, 'profiles_page' ) );

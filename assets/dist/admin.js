@@ -499,7 +499,7 @@
             priceDigits = Number(event.target.value);
             host.querySelectorAll('tbody tr').forEach(formatSuggestedRow);
         });
-        const modeLabel = document.createElement('p'); modeLabel.textContent = 'Arama kapsamı: ' + (session.matching_mode === 'brand' ? 'Yalnızca seçili marka' : 'Tüm katalogda kesin SKU')+' · Fiyat modu: '+((session.exchange_rates||{})._update_mode==='source'?'Ürünün kendi kaynak para birimi':'Tümünü TL olarak güncelle'); navigation.prepend(modeLabel);
+        const modes={preserve:'Ürünün kayıtlı para birimini koru',adopt:'Liste para birimini ürüne uygula',review:'Uyuşmazlıkları incelemeye bırak',try:'Tümünü TL olarak güncelle',source:'Uyuşmazlıkları incelemeye bırak'};const modeLabel = document.createElement('p'); modeLabel.textContent = 'Arama kapsamı: ' + (session.matching_mode === 'brand' ? 'Yalnızca seçili marka' : 'Tüm katalogda kesin SKU')+' · Fiyat modu: '+(modes[(session.exchange_rates||{})._update_mode]||modes.preserve); navigation.prepend(modeLabel);
         if (readOnly) { host.querySelector('#ppm-select-eligible').disabled = true; host.querySelector('#ppm-select-all').disabled = true; host.querySelector('#ppm-open-confirm').disabled = true; }
         else { host.querySelector('#ppm-complete').addEventListener('click', completeSession); }
         const matchedButton = host.querySelector('#ppm-select-eligible');

@@ -4,7 +4,7 @@
  * Author: Oğuz GÜLAY
  * Author URI: https://www.linkedin.com/in/oguzgulay/
  * Description: Üretici fiyat listelerini mevcut WooCommerce ürünleriyle kesin SKU üzerinden karşılaştırır ve yalnızca açık onayla fiyatları günceller.
- * Version: 0.3.0
+ * Version: 0.4.0
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * Requires Plugins: woocommerce
@@ -14,7 +14,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PPM_VERSION', '0.3.0' );
+define( 'PPM_VERSION', '0.4.0' );
 define( 'PPM_FILE', __FILE__ );
 define( 'PPM_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PPM_URL', plugin_dir_url( __FILE__ ) );

@@ -33,10 +33,12 @@ final class ManualPriceService {
         if(!in_array($per_page,$allowed_per_page,true)) $per_page=100;
         $search=sanitize_text_field($data['search']??'');
         $currency=strtoupper(sanitize_text_field($data['currency']??''));
+        $category=absint($data['category']??0);
         $sort=sanitize_key($data['sort']??''); $order=strtoupper(sanitize_text_field($data['order']??''));
         if(!in_array($sort,array('name','sku','published'),true)||!in_array($order,array('ASC','DESC'),true)){$sort='';$order='ASC';}
         $args=array('post_type'=>'product','post_status'=>array('publish','private','draft','pending','future'),'posts_per_page'=>$per_page,'paged'=>$page,'orderby'=>$sort==='name'?'title':($sort==='published'?'date':'ID'),'order'=>$order,
             'tax_query'=>array(array('taxonomy'=>'product_brand','field'=>'term_id','terms'=>array($brand))));
+        if($category)$args['tax_query'][]=array('taxonomy'=>'product_cat','field'=>'term_id','terms'=>array($category),'include_children'=>true);
         if($currency&&isset((new CurrencyBridge())->currencies()[$currency])){$args['meta_query']=array($currency==='TRY'?array('relation'=>'OR',array('key'=>'_acm_source_currency','compare'=>'NOT EXISTS'),array('key'=>'_acm_source_currency','value'=>'TRY')):array('key'=>'_acm_source_currency','value'=>$currency));}
         $filter=function($where,$query) use($search,$wpdb) {
             if($search!=='') { $like='%'.$wpdb->esc_like($search).'%'; $where.=$wpdb->prepare(" AND ({$wpdb->posts}.post_title LIKE %s OR EXISTS (SELECT 1 FROM {$wpdb->postmeta} pm WHERE pm.post_id={$wpdb->posts}.ID AND pm.meta_key='_sku' AND pm.meta_value LIKE %s))",$like,$like); }
@@ -102,5 +104,37 @@ final class ManualPriceService {
             }
             $wpdb->query('COMMIT'); return array('items'=>$result,'count'=>count($result));
         } catch(\Throwable $error) { $wpdb->query('ROLLBACK'); foreach(array_keys($ids) as $id) { clean_post_cache($id); wc_delete_product_transients($id); } throw $error; }
+    }
+
+    public function change_currency(array $data): array {
+        global $wpdb;
+        if(!current_user_can('manage_woocommerce')) throw new RuntimeException('Para birimi değiştirme yetkiniz yok.');
+        if(($data['confirmed']??false)!==true) throw new RuntimeException('Para birimi değişikliği için onay gereklidir.');
+        $brand=absint($data['brand']??0); $term=$this->brand($brand);
+        $target=strtoupper(sanitize_text_field($data['target']??'')); $bridge=new CurrencyBridge(); $currencies=$bridge->currencies(); $rates=$bridge->rates();
+        if(!isset($currencies[$target])||!isset($rates[$target])||(float)$rates[$target]<=0) throw new RuntimeException('Hedef para biriminin aktif kuru bulunamadı.');
+        $items=$data['items']??null;
+        if(!is_array($items)||!count($items)||count($items)>20) throw new RuntimeException('Her adımda 1–20 ürün dönüştürülebilir.');
+        $ids=array();$prepared=array();$wpdb->query('START TRANSACTION');
+        try{
+            foreach($items as $item){
+                $id=absint($item['id']??0);if(!$id||isset($ids[$id])||!current_user_can('edit_post',$id))throw new RuntimeException('Ürün seçimi veya yetki geçersiz.');$ids[$id]=true;
+                $wpdb->get_var($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE ID=%d FOR UPDATE",$id));clean_post_cache($id);$p=wc_get_product($id);
+                if(!$p||!$p->is_type('simple')||$p->get_status()==='trash'||!has_term($brand,'product_brand',$id))throw new RuntimeException("#{$id}: Ürün artık seçili markaya ait veya düzenlemeye uygun değil.");
+                $old=$this->snapshot($p);if(($item['snapshot']??null)!==$old)throw new RuntimeException("#{$id}: Mevcut fiyat değişti. Listeyi yeniden yükleyin.");if($old['currency']===$target)continue;
+                $old_rate=$old['currency']==='TRY'?1.0:(float)($rates[$old['currency']]??0);$target_rate=$target==='TRY'?1.0:(float)$rates[$target];if($old_rate<=0)throw new RuntimeException("#{$id}: {$old['currency']} aktif kuru bulunamadı.");
+                $regular=wc_format_decimal(((float)$old['regular']*$old_rate)/$target_rate,6);$sale=$old['sale']===''?'':wc_format_decimal(((float)$old['sale']*$old_rate)/$target_rate,6);$prepared[]=array($p,$target,$regular,$sale,$old);
+            }
+            if(!$prepared){$wpdb->query('ROLLBACK');return array('items'=>array(),'count'=>0);}
+            $user=wp_get_current_user();$now=current_time('mysql',true);$session=array('user_id'=>$user->ID,'profile_id'=>'manual-currency','manufacturer'=>$term->name,'source_filename'=>'Toplu para birimi değişikliği','source_hash'=>'','status'=>'completed','matching_mode'=>'brand','total_rows'=>count($prepared),'created_at'=>$now,'updated_at'=>$now);
+            if(false===$wpdb->insert($wpdb->prefix.'ppm_sessions',$session))throw new RuntimeException('Güncelleme kaydı oluşturulamadı.');$sid=(int)$wpdb->insert_id;
+            if(false===$wpdb->insert($wpdb->prefix.'ppm_batches',array('session_id'=>$sid,'user_id'=>$user->ID,'user_name'=>$user->display_name,'operation'=>'currency_change','status'=>'completed','selected_count'=>count($prepared),'success_count'=>count($prepared),'created_at'=>$now,'completed_at'=>$now)))throw new RuntimeException('Geçmiş kaydı oluşturulamadı.');$bid=(int)$wpdb->insert_id;$result=array();
+            foreach($prepared as $index=>[$p,$currency,$regular,$sale,$old]){
+                if(!$bridge->save($p,$currency,$regular,$sale))throw new RuntimeException("#{$p->get_id()}: Kaynak fiyat kaydedilemedi.");$p=wc_get_product($p->get_id());update_post_meta($p->get_id(),'_ppm_last_updated_at',$now);
+                $row=array('session_id'=>$sid,'source_row'=>$index+1,'sku'=>$p->get_sku(),'product_id'=>$p->get_id(),'product_name'=>$p->get_name(),'product_brand'=>$term->name,'current_regular'=>$old['regular']?:0,'current_sale'=>$old['sale']?:0,'proposed_regular'=>$regular?:0,'proposed_sale'=>$sale?:0,'manual_entry'=>1,'status'=>'matched');if(false===$wpdb->insert($wpdb->prefix.'ppm_rows',$row))throw new RuntimeException('Oturum satırı kaydedilemedi.');
+                $audit=array('batch_id'=>$bid,'session_id'=>$sid,'user_id'=>$user->ID,'user_name'=>$user->display_name,'occurred_at_utc'=>$now,'product_id'=>$p->get_id(),'sku'=>$p->get_sku(),'product_name'=>$p->get_name(),'brand'=>$term->name,'profile_id'=>'manual-currency','manufacturer'=>$term->name,'source_filename'=>'Toplu para birimi değişikliği','source_hash'=>'','currency'=>$currency,'old_regular'=>$old['regular']?:0,'old_sale'=>$old['sale']?:0,'new_regular'=>$regular?:0,'new_sale'=>$sale?:0,'operation'=>'currency_change','status'=>'success');if(false===$wpdb->insert($wpdb->prefix.'ppm_audit_items',$audit))throw new RuntimeException('Fiyat geçmişi kaydedilemedi.');$result[]=$this->item($p);
+            }
+            $wpdb->query('COMMIT');return array('items'=>$result,'count'=>count($result));
+        }catch(\Throwable $error){$wpdb->query('ROLLBACK');foreach(array_keys($ids)as$id){clean_post_cache($id);wc_delete_product_transients($id);}throw $error;}
     }
 }

@@ -218,10 +218,13 @@ final class SessionService {
             }
         }
 
-        $mode=$rates['_update_mode']??'try';$rate = 'TRY' === $currency ? 1.0 : ( $rates[ $currency ] ?? null );
-        $proposed=$mode==='source'?$price:(null !== $price && null !== $rate ? round( $price * $rate, wc_get_price_decimals() ) : null);
-        if($eligible&&$mode==='source'&&($product['currency']??'TRY')!==$currency){$status='review';$message="Liste para birimi {$currency}, ürün kaynak para birimi ".($product['currency']??'TRY').'. Bu satır kendi para biriminde güncellenemez.';$eligible=0;}
-        if ( $eligible && null === $rate ) { $status = 'review'; $message = "{$currency} kuru girilmediği için güncelleme yapılamaz."; $eligible = 0; }
+        $mode=$rates['_update_mode']??'preserve';$rate = 'TRY' === $currency ? 1.0 : ( $rates[ $currency ] ?? null );$product_currency=$product['currency']??'TRY';$product_rate=$product_currency==='TRY'?1.0:($rates[$product_currency]??null);
+        if($mode==='try')$proposed=null!==$price&&null!==$rate?round($price*$rate,wc_get_price_decimals()):null;
+        elseif($mode==='preserve')$proposed=null!==$price&&null!==$rate&&null!==$product_rate?round(($price*$rate)/$product_rate,6):null;
+        else $proposed=$price;
+        if($eligible&&$mode==='review'&&$product_currency!==$currency){$status='review';$message="Liste para birimi {$currency}, ürün kaynak para birimi {$product_currency}. Kullanıcı onayı olmadan para birimi değiştirilmeyecek.";$eligible=0;}
+        if($eligible&&null===$rate){$status='review';$message="{$currency} kuru girilmediği için güncelleme yapılamaz.";$eligible=0;}
+        if($eligible&&$mode==='preserve'&&null===$product_rate){$status='review';$message="Ürünün {$product_currency} kuru girilmediği için fiyat dönüştürülemez.";$eligible=0;}
         if ( null !== $ocr_confidence ) {
             $level = $ocr_confidence >= 85 ? 'Yüksek' : ( $ocr_confidence >= 65 ? 'Orta' : 'Düşük' );
             $ocr_message = "OCR güveni: {$level} (%" . number_format( $ocr_confidence, 0, ',', '.' ) . ').';
@@ -244,7 +247,7 @@ final class SessionService {
     }
 
     private function sanitize_rates( array $rates ): array {
-        $clean = array( 'TRY' => 1.0, '_update_mode'=>(($rates['_update_mode']??'try')==='source'?'source':'try') );
+        $mode=$rates['_update_mode']??'preserve';if($mode==='source')$mode='review';if(!in_array($mode,array('preserve','adopt','review','try'),true))$mode='preserve';$clean = array( 'TRY' => 1.0, '_update_mode'=>$mode );
         foreach ( array_keys((new \ProductPriceManager\Currency\CurrencyBridge())->currencies()) as $currency ) {
             if('TRY'===$currency)continue;
             if ( isset( $rates[ $currency ] ) && is_numeric( $rates[ $currency ] ) && is_finite( (float) $rates[ $currency ] ) && (float) $rates[ $currency ] > 0 ) {
