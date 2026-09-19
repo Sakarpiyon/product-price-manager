@@ -15,6 +15,7 @@
     busy = false,
     loading = false,
     pending = [],
+    reloadPending = null,
     sortField = "",
     sortOrder = "ASC";
   let draftId = 0,
@@ -185,7 +186,11 @@
     $("next").disabled = page >= pages || loading;
   }
   async function load(next = 1) {
-    if (busy || loading) return;
+    if (busy) return;
+    if (loading) {
+      reloadPending = next;
+      return;
+    }
     const chosen = $("brand").value;
     if (!chosen) {
       notice("Marka seçin.", true);
@@ -226,6 +231,11 @@
       loading = false;
       $("find").disabled = false;
       render();
+      if (reloadPending !== null) {
+        const queuedPage = reloadPending;
+        reloadPending = null;
+        load(queuedPage);
+      }
     }
   }
   $("find").onclick = () => load();

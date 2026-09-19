@@ -30,4 +30,5 @@ assert.ok(!js.includes("if(field==='discount')render()"),'Satır indirimi yazıl
 assert.ok(js.includes('"discount"')&&js.includes('"round"'),'İndirim oranı taslak kontrollerinde saklanmalı');
 assert.ok(view.includes('id="manual-category"')&&view.includes('id="manual-currency-target"'));
 assert.ok(view.includes('id="manual-change-currency"')&&js.includes('api("currency"'));
+assert.ok(js.includes('reloadPending = next')&&js.includes('if (reloadPending !== null)'),'Hızlı filtre değişiklikleri son isteği kaybetmemeli');
 console.log('PASS: yeni başlık, tıklamalı modal, dışarıdan kapatma, genel/satır indirimi ve taslak alanı.');
