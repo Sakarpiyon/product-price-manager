@@ -43,7 +43,7 @@ final class PriceUpdateService {
                 update_post_meta( $product->get_id(), '_ppm_last_source_price', $row['source_price'] );
                 update_post_meta( $product->get_id(), '_ppm_last_source_currency', $row['currency'] );
                 $success++;
-                $this->audit( $batch_id, $session, $row, $user_id, $user, $old_regular, $old_sale, 'success', '', $rates );
+                $audit_row=$row;$audit_row['proposed_regular']=$product->get_regular_price('edit');$audit_row['proposed_sale']=$product->get_sale_price('edit');$this->audit( $batch_id, $session, $audit_row, $user_id, $user, $old_regular, $old_sale, 'success', '', $rates );
                 $results[] = array( 'row_id' => $row_id, 'status' => 'success' );
             } catch ( Throwable $exception ) {
                 $failure++; $error = $exception->getMessage();
