@@ -29,7 +29,7 @@ final class Admin {
             wp_enqueue_style( 'ppm-manual', PPM_URL . 'assets/dist/manual.css', array(), (string) filemtime(PPM_DIR . 'assets/dist/manual.css') );
             wp_enqueue_script( 'ppm-manual-math', PPM_URL . 'assets/dist/manual-math.js', array(), PPM_VERSION, true );
             wp_enqueue_script( 'ppm-manual', PPM_URL . 'assets/dist/manual.js', array('ppm-manual-math'), (string) filemtime(PPM_DIR . 'assets/dist/manual.js'), true );
-            wp_localize_script('ppm-manual', 'ppmManualConfig', array('restUrl'=>esc_url_raw(rest_url('product-price-manager/v1/manual/')), 'nonce'=>wp_create_nonce('wp_rest'), 'currency'=>get_woocommerce_currency()));
+            $bridge=new \ProductPriceManager\Currency\CurrencyBridge();wp_localize_script('ppm-manual', 'ppmManualConfig', array('restUrl'=>esc_url_raw(rest_url('product-price-manager/v1/manual/')), 'nonce'=>wp_create_nonce('wp_rest'), 'currency'=>get_woocommerce_currency(),'currencies'=>$bridge->currencies(),'rates'=>$bridge->rates(),'currencyManager'=>$bridge->active()));
             return;
         }
         wp_enqueue_style( 'ppm-admin', PPM_URL . 'assets/dist/admin.css', array(), PPM_VERSION );

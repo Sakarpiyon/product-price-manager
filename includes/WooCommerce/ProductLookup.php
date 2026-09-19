@@ -142,15 +142,16 @@ final class ProductLookup {
         }
 
         $brands = wp_get_post_terms( $product_id, 'product_brand', array( 'fields' => 'names' ) );
-        return array(
+        $source=(new \ProductPriceManager\Currency\CurrencyBridge())->source($product);return array(
             'id'            => $product_id,
             'sku'           => \ProductPriceManager\Import\ValueNormalizer::sku( $product->get_sku() ),
             'name'          => $product->get_name(),
             'type'          => $product->get_type(),
             'brand'         => is_wp_error( $brands ) ? '' : implode( ', ', $brands ),
             'brand_names'   => is_wp_error( $brands ) ? array() : $brands,
-            'regular_price' => '' === $product->get_regular_price() ? 0.0 : (float) $product->get_regular_price(),
-            'sale_price'    => '' === $product->get_sale_price() ? 0.0 : (float) $product->get_sale_price(),
+            'regular_price' => (float)($source['regular']?:0),
+            'sale_price'    => (float)($source['sale']?:0),
+            'currency'      => $source['currency'],
             'image'         => wp_get_attachment_image_url( $product->get_image_id(), 'thumbnail' ) ?: wc_placeholder_img_src( 'thumbnail' ),
         );
     }

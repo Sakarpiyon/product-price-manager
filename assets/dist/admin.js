@@ -323,23 +323,19 @@
     function initUpload() {
         initDraftDeletion();
         const form = document.getElementById('ppm-upload-form'); if (!form) return;
-        const eurInput = document.getElementById('ppm-eur');
-        const usdInput = document.getElementById('ppm-usd');
+        const rateInputs = [...document.querySelectorAll('.ppm-currency-rate')];
         const rateStatus = document.getElementById('ppm-rate-status');
         const refreshRates = document.getElementById('ppm-refresh-rates');
-        const manuallyEdited = { EUR: false, USD: false };
-        eurInput.addEventListener('input', () => { manuallyEdited.EUR = true; });
-        usdInput.addEventListener('input', () => { manuallyEdited.USD = true; });
+        const manuallyEdited = {};rateInputs.forEach(input=>input.addEventListener('input',()=>{manuallyEdited[input.dataset.currency]=true;}));
         async function loadRates(force = false) {
             refreshRates.disabled = true;
             rateStatus.textContent = 'TCMB döviz satış kurları alınıyor…';
             try {
                 const rates = await api('exchange-rates');
-                if (force || !manuallyEdited.EUR) eurInput.value = rates.EUR;
-                if (force || !manuallyEdited.USD) usdInput.value = rates.USD;
-                if (force) { manuallyEdited.EUR = false; manuallyEdited.USD = false; }
+                rateInputs.forEach(input=>{const code=input.dataset.currency;if(rates[code]&&(force||!manuallyEdited[code]))input.value=rates[code];});
+                if (force) rateInputs.forEach(input=>{manuallyEdited[input.dataset.currency]=false;});
                 const shownDate = new Date(`${rates.date}T12:00:00`).toLocaleDateString('tr-TR');
-                rateStatus.textContent = `${shownDate} tarihli TCMB döviz satış kuru getirildi.`;
+                rateStatus.textContent = `${shownDate} tarihli ${rates.source||'aktif kur bilgisi'} getirildi.`;
                 rateStatus.classList.remove('ppm-rate-status--error');
             } catch (error) {
                 rateStatus.textContent = `${error.message} Alanları elle doldurabilirsiniz.`;
@@ -368,8 +364,7 @@
                 catch (error) { counts.failed = true; }
                 busy(status.textContent, counts, 65);
                 await new Promise(resolve => setTimeout(resolve, 0));
-                const rates = {}; const eur = document.getElementById('ppm-eur').value; const usd = document.getElementById('ppm-usd').value;
-                if (eur) rates.EUR = Number(eur); if (usd) rates.USD = Number(usd);
+                const rates = {_update_mode:document.getElementById('ppm-update-mode').value};rateInputs.forEach(input=>{if(input.value)rates[input.dataset.currency]=Number(input.value);});
                 let matching_mode = form.querySelector('input[name="ppm-matching-mode"]:checked').value;
                 if (matching_mode === 'brand') {
                     busy('Seçili markadaki ürün kodu eşleşmeleri doğrulanıyor…', counts, 72);
@@ -451,9 +446,10 @@
         filterPanel.setAttribute('aria-label', 'Liste filtreleri');
         const priceFilter = document.createElement('div'); priceFilter.className = 'ppm-price-filter';
         priceFilter.innerHTML = '<label for="ppm-price-filter">Fiyat Durumu</label><select id="ppm-price-filter" title="Sayılar, Ürün Eşleşmesi ve marka filtreleriyle kalan ürünler üzerinden hesaplanır."><option value="all">Görünümdeki tüm ürünler</option><option value="changed">Fiyatı değişen eşleşmeler</option><option value="unchanged">Fiyatı değişmeyen eşleşmeler</option></select>';
+        const currencyFilter=document.createElement('div');currencyFilter.className='ppm-price-filter';currencyFilter.innerHTML='<label for="ppm-currency-filter">Para Birimi</label><select id="ppm-currency-filter"><option value="all">Tüm para birimleri</option>'+[...new Set(rows.map(row=>row.currency).filter(Boolean))].sort().map(code=>`<option value="${escapeHtml(code)}">${escapeHtml(code)}</option>`).join('')+'</select>';
         filterPanel.append(filters);
         if (session.matching_mode === 'sku') filterPanel.append(brandFilters);
-        filterPanel.append(priceFilter); toolbar.before(filterPanel);
+        filterPanel.append(priceFilter);filterPanel.append(currencyFilter); toolbar.before(filterPanel);
         const priceLegend = document.createElement('div'); priceLegend.className = 'ppm-price-legend';
         priceLegend.setAttribute('role','note');
         priceLegend.innerHTML = '<strong>Önerilen indirimli fiyat renkleri:</strong><span><i class="ppm-legend-swatch ppm-legend-unchanged"></i> Değişmedi</span><span><i class="ppm-legend-swatch ppm-legend-automatic"></i> Dosyadan otomatik hesaplandı</span><span><i class="ppm-legend-swatch ppm-legend-manual"></i> Elle değiştirildi</span><span class="ppm-legend-note"><span class="dashicons dashicons-image-rotate"></span> Turuncu satırdaki ikon otomatik öneriyi geri getirir.</span>';
@@ -467,6 +463,7 @@
             const selected = [...filters.querySelectorAll('input:checked')].map(input => input.value);
             const selectedBrands = [...brandFilters.querySelectorAll('input:checked')].map(input => input.value);
             const priceState = priceFilter.querySelector('select').value;
+            const currencyState=currencyFilter.querySelector('select').value;
             const priceCounts = { changed: 0, unchanged: 0 };
             let scopeCount = 0;
             let visible = 0;
@@ -479,7 +476,7 @@
                     if (state in priceCounts) priceCounts[state]++;
                 }
                 const priceHidden = priceState !== 'all' && state !== priceState;
-                row.hidden = !inScope || priceHidden;
+                row.hidden = !inScope || priceHidden || (currencyState!=='all'&&rowData.get(row).currency!==currencyState);
                 if (!row.hidden) visible++;
             });
             const priceOptions = priceFilter.querySelector('select').options;
@@ -489,6 +486,7 @@
             resultCount.textContent = `Gösterilen: ${visible.toLocaleString('tr-TR')} / ${rows.length.toLocaleString('tr-TR')}`;
         };
         priceFilter.querySelector('select').addEventListener('change', applyFilters);
+        currencyFilter.querySelector('select').addEventListener('change',applyFilters);
         brandFilters.addEventListener('change', applyFilters);
         filters.addEventListener('change', applyFilters); applyFilters();
         const navigation = document.createElement('div'); navigation.className = 'ppm-session-actions';

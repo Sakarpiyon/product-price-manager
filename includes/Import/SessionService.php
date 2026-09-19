@@ -218,8 +218,9 @@ final class SessionService {
             }
         }
 
-        $rate = 'TRY' === $currency ? 1.0 : ( $rates[ $currency ] ?? null );
-        $proposed = null !== $price && null !== $rate ? round( $price * $rate, wc_get_price_decimals() ) : null;
+        $mode=$rates['_update_mode']??'try';$rate = 'TRY' === $currency ? 1.0 : ( $rates[ $currency ] ?? null );
+        $proposed=$mode==='source'?$price:(null !== $price && null !== $rate ? round( $price * $rate, wc_get_price_decimals() ) : null);
+        if($eligible&&$mode==='source'&&($product['currency']??'TRY')!==$currency){$status='review';$message="Liste para birimi {$currency}, ürün kaynak para birimi ".($product['currency']??'TRY').'. Bu satır kendi para biriminde güncellenemez.';$eligible=0;}
         if ( $eligible && null === $rate ) { $status = 'review'; $message = "{$currency} kuru girilmediği için güncelleme yapılamaz."; $eligible = 0; }
         if ( null !== $ocr_confidence ) {
             $level = $ocr_confidence >= 85 ? 'Yüksek' : ( $ocr_confidence >= 65 ? 'Orta' : 'Düşük' );
@@ -243,8 +244,9 @@ final class SessionService {
     }
 
     private function sanitize_rates( array $rates ): array {
-        $clean = array( 'TRY' => 1.0 );
-        foreach ( array( 'EUR', 'USD' ) as $currency ) {
+        $clean = array( 'TRY' => 1.0, '_update_mode'=>(($rates['_update_mode']??'try')==='source'?'source':'try') );
+        foreach ( array_keys((new \ProductPriceManager\Currency\CurrencyBridge())->currencies()) as $currency ) {
+            if('TRY'===$currency)continue;
             if ( isset( $rates[ $currency ] ) && is_numeric( $rates[ $currency ] ) && is_finite( (float) $rates[ $currency ] ) && (float) $rates[ $currency ] > 0 ) {
                 $clean[ $currency ] = (float) $rates[ $currency ];
             }

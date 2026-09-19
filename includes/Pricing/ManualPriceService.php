@@ -2,6 +2,7 @@
 namespace ProductPriceManager\Pricing;
 
 use RuntimeException;
+use ProductPriceManager\Currency\CurrencyBridge;
 
 /** Direct product-ID editing; no uploaded catalogue or draft is required. */
 final class ManualPriceService {
@@ -11,13 +12,11 @@ final class ManualPriceService {
         return $term;
     }
 
-    private function snapshot($product): array {
-        return array('regular'=>$product->get_regular_price('edit'), 'sale'=>$product->get_sale_price('edit'));
-    }
+    private function snapshot($product): array {$s=(new CurrencyBridge())->source($product);return array('currency'=>$s['currency'],'regular'=>(string)$s['regular'],'sale'=>(string)$s['sale']);}
 
     private function item($p): array {
         $created=$p->get_date_created();
-        return array('id'=>$p->get_id(),'sku'=>$p->get_sku(),'name'=>$p->get_name(),'regular'=>$p->get_regular_price('edit'),'sale'=>$p->get_sale_price('edit'),
+        $source=(new CurrencyBridge())->source($p);return array('id'=>$p->get_id(),'sku'=>$p->get_sku(),'name'=>$p->get_name(),'currency'=>$source['currency'],'regular'=>$source['regular'],'sale'=>$source['sale'],'try_regular'=>$p->get_regular_price('edit'),'try_sale'=>$p->get_sale_price('edit'),'rate'=>$source['rate']??1,'rate_date'=>$source['rate_date']??'',
             'image'=>wp_get_attachment_image_url($p->get_image_id(),'thumbnail') ?: wc_placeholder_img_src('thumbnail'),
             'url'=>get_permalink($p->get_id()), 'description'=>wp_strip_all_tags($p->get_short_description()),
             'updated'=>get_post_meta($p->get_id(),'_ppm_last_updated_at',true),
@@ -33,10 +32,12 @@ final class ManualPriceService {
         $allowed_per_page=array(10,20,50,100,250,500); $per_page=absint($data['per_page']??100);
         if(!in_array($per_page,$allowed_per_page,true)) $per_page=100;
         $search=sanitize_text_field($data['search']??'');
+        $currency=strtoupper(sanitize_text_field($data['currency']??''));
         $sort=sanitize_key($data['sort']??''); $order=strtoupper(sanitize_text_field($data['order']??''));
         if(!in_array($sort,array('name','sku','published'),true)||!in_array($order,array('ASC','DESC'),true)){$sort='';$order='ASC';}
         $args=array('post_type'=>'product','post_status'=>array('publish','private','draft','pending','future'),'posts_per_page'=>$per_page,'paged'=>$page,'orderby'=>$sort==='name'?'title':($sort==='published'?'date':'ID'),'order'=>$order,
             'tax_query'=>array(array('taxonomy'=>'product_brand','field'=>'term_id','terms'=>array($brand))));
+        if($currency&&isset((new CurrencyBridge())->currencies()[$currency])){$args['meta_query']=array($currency==='TRY'?array('relation'=>'OR',array('key'=>'_acm_source_currency','compare'=>'NOT EXISTS'),array('key'=>'_acm_source_currency','value'=>'TRY')):array('key'=>'_acm_source_currency','value'=>$currency));}
         $filter=function($where,$query) use($search,$wpdb) {
             if($search!=='') { $like='%'.$wpdb->esc_like($search).'%'; $where.=$wpdb->prepare(" AND ({$wpdb->posts}.post_title LIKE %s OR EXISTS (SELECT 1 FROM {$wpdb->postmeta} pm WHERE pm.post_id={$wpdb->posts}.ID AND pm.meta_key='_sku' AND pm.meta_value LIKE %s))",$like,$like); }
             return $where;
@@ -75,12 +76,13 @@ final class ManualPriceService {
                 if(!$p||!$p->is_type('simple')||$p->get_status()==='trash'||!has_term($brand,'product_brand',$id)) throw new RuntimeException("#{$id}: Ürün artık seçili markaya ait veya düzenlemeye uygun değil.");
                 if($p->get_date_on_sale_from()||$p->get_date_on_sale_to()) throw new RuntimeException("#{$id}: Zamanlanmış indirim ürün sayfasından düzenlenmelidir.");
                 if(($item['snapshot']??null)!==$this->snapshot($p)) throw new RuntimeException("#{$id}: Mevcut fiyat değişti. Listeyi yeniden yükleyin.");
-                $regular=isset($item['regular'])?$this->amount($item['regular']):$p->get_regular_price('edit');
-                $sale=($item['remove_sale']??false)===true?'':(isset($item['sale'])?$this->amount($item['sale']):$p->get_sale_price('edit'));
+                $old=$this->snapshot($p);$currency=strtoupper(sanitize_text_field($item['currency']??$old['currency']));if(!isset((new CurrencyBridge())->currencies()[$currency]))throw new RuntimeException("#{$id}: Para birimi geçersiz.");
+                $regular=isset($item['regular'])?$this->amount($item['regular']):$old['regular'];
+                $sale=($item['remove_sale']??false)===true?'':(isset($item['sale'])?$this->amount($item['sale']):$old['sale']);
                 if($sale!==''&&(float)$sale===0.0) $sale='';
                 if($sale!=='' && (float)$sale >= (float)$regular) throw new RuntimeException("#{$id}: İndirimli fiyat normal fiyattan düşük olmalı.");
-                if($regular===$p->get_regular_price('edit')&&$sale===$p->get_sale_price('edit')) continue;
-                $prepared[]=array($p,$regular,$sale,$this->snapshot($p));
+                if($currency===$old['currency']&&$regular===$old['regular']&&$sale===$old['sale']) continue;
+                $prepared[]=array($p,$currency,$regular,$sale,$old);
             }
             if(!$prepared) { $wpdb->query('ROLLBACK'); return array('items'=>array(),'count'=>0); }
             $user=wp_get_current_user(); $now=current_time('mysql',true);
@@ -89,12 +91,12 @@ final class ManualPriceService {
             $sid=(int)$wpdb->insert_id;
             if(false===$wpdb->insert($wpdb->prefix.'ppm_batches',array('session_id'=>$sid,'user_id'=>$user->ID,'user_name'=>$user->display_name,'operation'=>'manual_update','status'=>'completed','selected_count'=>count($prepared),'success_count'=>count($prepared),'created_at'=>$now,'completed_at'=>$now))) throw new RuntimeException('Geçmiş kaydı oluşturulamadı.');
             $bid=(int)$wpdb->insert_id; $result=array();
-            foreach($prepared as $index=>[$p,$regular,$sale,$old]) {
-                $p->set_regular_price($regular); $p->set_sale_price($sale); $p->save();
+            foreach($prepared as $index=>[$p,$currency,$regular,$sale,$old]) {
+                if(!(new CurrencyBridge())->save($p,$currency,$regular,$sale))throw new RuntimeException("#{$p->get_id()}: Kaynak fiyat kaydedilemedi.");$p=wc_get_product($p->get_id());
                 update_post_meta($p->get_id(),'_ppm_last_updated_at',$now);
                 $row=array('session_id'=>$sid,'source_row'=>$index+1,'sku'=>$p->get_sku(),'product_id'=>$p->get_id(),'product_name'=>$p->get_name(),'product_brand'=>$term->name,'current_regular'=>$old['regular']?:0,'current_sale'=>$old['sale']?:0,'proposed_regular'=>$regular?:0,'proposed_sale'=>$sale?:0,'manual_entry'=>1,'status'=>'matched');
                 if(false===$wpdb->insert($wpdb->prefix.'ppm_rows',$row)) throw new RuntimeException('Oturum satırı kaydedilemedi.');
-                $audit=array('batch_id'=>$bid,'session_id'=>$sid,'user_id'=>$user->ID,'user_name'=>$user->display_name,'occurred_at_utc'=>$now,'product_id'=>$p->get_id(),'sku'=>$p->get_sku(),'product_name'=>$p->get_name(),'brand'=>$term->name,'profile_id'=>'manual','manufacturer'=>$term->name,'source_filename'=>'Manuel fiyat güncelleme','source_hash'=>'','currency'=>get_woocommerce_currency(),'old_regular'=>$old['regular']?:0,'old_sale'=>$old['sale']?:0,'new_regular'=>$regular?:0,'new_sale'=>$sale?:0,'operation'=>'manual_update','status'=>'success');
+                $audit=array('batch_id'=>$bid,'session_id'=>$sid,'user_id'=>$user->ID,'user_name'=>$user->display_name,'occurred_at_utc'=>$now,'product_id'=>$p->get_id(),'sku'=>$p->get_sku(),'product_name'=>$p->get_name(),'brand'=>$term->name,'profile_id'=>'manual','manufacturer'=>$term->name,'source_filename'=>'Manuel fiyat güncelleme','source_hash'=>'','currency'=>$currency,'old_regular'=>$old['regular']?:0,'old_sale'=>$old['sale']?:0,'new_regular'=>$regular?:0,'new_sale'=>$sale?:0,'operation'=>'manual_update','status'=>'success');
                 if(false===$wpdb->insert($wpdb->prefix.'ppm_audit_items',$audit)) throw new RuntimeException('Fiyat geçmişi kaydedilemedi.');
                 $result[]=$this->item($p);
             }

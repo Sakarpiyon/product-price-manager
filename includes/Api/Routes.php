@@ -84,7 +84,7 @@ final class Routes {
     }
 
     public function exchange_rates(): WP_REST_Response {
-        return $this->respond( fn() => ( new \ProductPriceManager\ExchangeRates\TcmbRates() )->latest() );
+        return $this->respond( function(){ $bridge=new \ProductPriceManager\Currency\CurrencyBridge();if(!$bridge->active())return (new \ProductPriceManager\ExchangeRates\TcmbRates())->latest();return array_merge(array('date'=>current_time('Y-m-d'),'source'=>'Döviz ve Kaynak Fiyat Yöneticisi','currencies'=>$bridge->currencies()),$bridge->rates()); } );
     }
 
     public function create_session( WP_REST_Request $request ): WP_REST_Response { return $this->respond( fn() => ( new SessionService( $this->profiles ) )->create( $request->get_json_params() ?: array(), get_current_user_id() ) ); }

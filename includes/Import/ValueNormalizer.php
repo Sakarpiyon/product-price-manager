@@ -16,6 +16,6 @@ final class ValueNormalizer {
 
     public static function currency( mixed $value ): ?string {
         $currency = strtoupper( sanitize_text_field( (string) $value ) );
-        return in_array( $currency, array( 'TRY', 'EUR', 'USD' ), true ) ? $currency : null;
+        $allowed=(new \ProductPriceManager\Currency\CurrencyBridge())->currencies();return isset($allowed[$currency])?$currency:null;
     }
 }

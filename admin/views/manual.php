@@ -8,6 +8,7 @@
 <label>Marka <select id="manual-brand"><option value="">Marka seçin</option><?php if(!is_wp_error($brands)) foreach($brands as $brand): ?><option value="<?php echo (int)$brand->term_id; ?>"><?php echo esc_html(mb_strtoupper($brand->name,'UTF-8')); ?></option><?php endforeach; ?></select></label>
 <label>SKU / ürün adı <input id="manual-search" type="search" placeholder="Ürün ara"></label><button class="button" id="manual-find">Listele</button>
 <label>Ürün filtresi <select id="manual-filter"><option value="all">Tüm ürünler</option><option value="changed">Fiyatı değiştirilenler</option><option value="no-regular">Normal fiyatı olmayanlar</option><option value="no-sale">İndirimli fiyatı olmayanlar</option></select></label>
+<label>Para birimi <select id="manual-currency-filter"><option value="">Tüm para birimleri</option><?php foreach((new \ProductPriceManager\Currency\CurrencyBridge())->currencies() as $code=>$label):?><option value="<?php echo esc_attr($code);?>"><?php echo esc_html($label);?></option><?php endforeach;?></select></label>
 <label>Sayfa başına ürün <select id="manual-per-page"><option value="10">10</option><option value="20">20</option><option value="50">50</option><option value="100" selected>100</option><option value="250">250</option><option value="500">500</option></select></label>
 </div>
 <div class="manual-panel manual-bulk-panel"><div class="manual-controls manual-bulk-controls">
